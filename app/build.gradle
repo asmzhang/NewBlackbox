@@ -2,18 +2,25 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.jetbrains.kotlin.android)
 }
+def nativeEngineEnabled = providers.gradleProperty("engineModules").getOrElse("false").toBoolean()
+def nativeEngineProbe = providers.gradleProperty("engineProbe").getOrElse("false").toBoolean()
+def nativeEngineControl = providers.gradleProperty("engineControl").getOrElse("false").toBoolean()
 
 android {
 
     namespace 'top.niunaijun.blackboxa'
     compileSdk rootProject.ext.compileSdkVersion
-    ndkVersion = "29.0.13846066"
+    ndkVersion = providers.gradleProperty("engineNdkVersion").getOrElse("28.2.13676358")
     defaultConfig {
         applicationId "top.niunaijun.blackbox"
-        minSdk rootProject.ext.minSdk
+        minSdk nativeEngineEnabled ? Math.max(26, rootProject.ext.minSdk) : rootProject.ext.minSdk
         targetSdk rootProject.ext.targetSdkVersion
         versionCode rootProject.ext.versionCode
         versionName rootProject.ext.versionName
+        buildConfigField "boolean", "NATIVE_ENGINE_ENABLED", nativeEngineEnabled.toString()
+        buildConfigField "boolean", "NATIVE_ENGINE_PROBE", nativeEngineProbe.toString()
+        buildConfigField "boolean", "NATIVE_ENGINE_CONTROL", nativeEngineControl.toString()
+        buildConfigField "boolean", "NATIVE_ENGINE_STANDARD", providers.gradleProperty("engineStandardGadget").getOrElse("false")
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
@@ -41,6 +48,10 @@ android {
     }
     buildFeatures {
         viewBinding true
+        buildConfig true
+    }
+    if (nativeEngineEnabled) {
+        sourceSets { main.java.srcDir('src/engine/java') }
     }
     kotlinOptions {
         jvmTarget = '21'
@@ -63,6 +74,7 @@ android {
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
     implementation project(':Bcore')
+    if (nativeEngineEnabled) { implementation project(':engine-core') }
 
     implementation libs.appcompat
     implementation libs.material

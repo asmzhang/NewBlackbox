@@ -11,6 +11,7 @@
 class BinderHook : public BaseHook{
 public:
     static void init(JNIEnv *env);
+    static jint getRealCallingUid(JNIEnv *env);
 };
 
 #endif 

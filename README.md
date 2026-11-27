@@ -1,5 +1,26 @@
 # BlackBox - Virtual Engine
 
+本分支的 Android 工具主体只有 NewBlackbox 宿主 APK；引擎以库的形式内置。
+当前手机默认使用直接 Frida JS：编辑/导入、加载/卸载和日志，详见 [JS 工作区](docs/P16_JS_WORKSPACE.md)。
+P17 收敛重复状态与日志，兼容 Java 服务按需加载，见 [代码收敛](docs/P17_CODE_CLEANUP.md)。
+engine-fixture 是开发验证目标。统一命令行首版已实现，完整 GUI 后移；
+见 [全景与优先级](docs/PANORAMA.md)、[统一入口](docs/UNIFIED_CONSOLE.md) 和 [交付形态](docs/PRODUCT_SHAPE.md)。
+P12 的手机独立 Java 观察与标准 Frida 接管流程见 [手机与 PC 交接](docs/P12_HANDOVER.md)。
+P13 的异步 Java/Native 调用、取消、断开与引用寿命见 [调用执行](docs/P13_ASYNC_CALLS.md)。
+P14 的手机 Native 观察、实际 SO 选择及标准 PC 共用任务见 [Native 观察](docs/P14_NATIVE_OBSERVER.md)。
+P15 的手机/PC 驻留限定 Trace、预算与结果分页见 [驻留 Trace](docs/P15_RESIDENT_TRACE.md)。
+正常测试目标“纸页笔记”见 [测试 APK](docs/FIXTURE_NOTEBOOK.md)。
+
+## asmzhang development
+
+Native execution/control development is documented in [docs/NATIVE_ENGINE.md](docs/NATIVE_ENGINE.md).
+The unified Gum/GumJS integration and container acceptance results are in [docs/INSTRUMENTATION.md](docs/INSTRUMENTATION.md).
+Loaded SO instance binding and namespace-aware calls are documented in [docs/INSTANCE_BINDING.md](docs/INSTANCE_BINDING.md).
+Startup observation of naturally executing target SO exports and the next priorities are in [docs/STARTUP_OBSERVATION.md](docs/STARTUP_OBSERVATION.md).
+Bounded native-sink Stalker tracing of a natural target JNI call is documented in [docs/SCOPED_TRACE.md](docs/SCOPED_TRACE.md).
+Range attribution and external PLT exclusions are documented in [docs/TRACE_RANGE.md](docs/TRACE_RANGE.md).
+The original app remains the default build. The new native core, probe and local debug channel are opt-in.
+
 <p align="center">
   <img src="assets/usage.gif" alt="BlackBox Banner" width="100%"/>
 </p>

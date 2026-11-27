@@ -26,6 +26,12 @@ dependencyResolutionManagement {
 rootProject.name = "NewBlackbox"
 
 include ':app'
+if (providers.gradleProperty("engineModules").orNull == "true") {
+    include ':engine-core', ':engine-fixture'
+    if (file('engine-host/build.gradle').exists()) {
+        include ':engine-host'
+    }
+}
 include(":black-reflection")
 include(":compiler")
 include ':Bcore'

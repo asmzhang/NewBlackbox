@@ -1,0 +1,27 @@
+plugins { id 'com.android.library' }
+def instrumentationEnabled = providers.gradleProperty("engineInstrumentation").getOrElse("false").toBoolean()
+android {
+    namespace 'dev.nativeengine'
+    compileSdk 35
+    ndkVersion providers.gradleProperty("engineNdkVersion").getOrElse("28.2.13676358")
+    defaultConfig {
+        minSdk 26
+        buildConfigField 'boolean', 'INSTRUMENTATION_ENABLED', instrumentationEnabled.toString()
+        buildConfigField 'boolean', 'STANDARD_GADGET', providers.gradleProperty("engineStandardGadget").getOrElse("false")
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild {
+            cmake { cppFlags '-std=c++17'; arguments '-DANDROID_STL=c++_static' }
+        }
+    }
+    externalNativeBuild { cmake { path file('../native-engine/CMakeLists.txt'); version '3.22.1' } }
+    buildFeatures { buildConfig true }
+    sourceSets { main.assets.srcDir(rootProject.file('tools/scripts')) }
+    if (instrumentationEnabled) {
+        sourceSets { main.jniLibs.srcDir(rootProject.file('artifacts/instrumentation-jni')) }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+

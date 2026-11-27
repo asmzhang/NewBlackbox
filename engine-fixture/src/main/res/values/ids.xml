@@ -1,0 +1,19 @@
+<resources>
+    <item type="id" name="note_search" />
+    <item type="id" name="new_note" />
+    <item type="id" name="note_row" />
+    <item type="id" name="note_star" />
+    <item type="id" name="filter_all" />
+    <item type="id" name="filter_starred" />
+    <item type="id" name="open_tools" />
+    <item type="id" name="editor_title" />
+    <item type="id" name="editor_body" />
+    <item type="id" name="save_note" />
+    <item type="id" name="delete_note" />
+    <item type="id" name="editor_back" />
+    <item type="id" name="check_input" />
+    <item type="id" name="run_checks" />
+    <item type="id" name="check_result" />
+    <item type="id" name="toggle_sampling" />
+    <item type="id" name="sampling_state" />
+</resources>

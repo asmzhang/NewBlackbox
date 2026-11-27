@@ -22,3 +22,7 @@
 .cxx
 local.properties
 /app/release/
+**/build/
+/artifacts/
+/.deps/
+__pycache__/

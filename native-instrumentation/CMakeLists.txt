@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.22)
+project(EngineInstrumentation LANGUAGES C CXX ASM)
+option(ENGINE_STANDARD_GADGET "Share the existing adapter and standard Gadget in one image" OFF)
+if(NOT FRIDA_C_ROOT)
+    get_filename_component(FRIDA_C_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../frida-c" ABSOLUTE)
+endif()
+if(NOT EXISTS "${FRIDA_C_ROOT}/subprojects/frida-gum/CMakeLists.txt")
+    message(FATAL_ERROR "Set FRIDA_C_ROOT to the checked out frida-c repository")
+endif()
+set(FRIDA_DEPS "${FRIDA_C_ROOT}/deps" CACHE PATH "Vendored Frida SDK")
+set(GUM_SDK_VARIANT official CACHE STRING "Verified SDK variant" FORCE)
+set(GUM_BUILD_ANDROID_HOST OFF CACHE BOOL "Our JNI adapter owns the runtime" FORCE)
+set(GUM_BUILD_SMOKE OFF CACHE BOOL "No standalone smoke targets" FORCE)
+set(GUM_BUILD_GUMJS ON CACHE BOOL "Unified instrumentation runtime" FORCE)
+set(GUM_BUILD_GUMJS_INSPECTOR OFF CACHE BOOL "Transport belongs to EngineControl" FORCE)
+set(GUM_DETECT_VERSION OFF CACHE BOOL "Pinned upstream version" FORCE)
+set(GUM_FRIDA_VERSION 16.7.19 CACHE STRING "Pinned upstream version" FORCE)
+if(ENGINE_STANDARD_GADGET)
+    set(FRIDA_C_GADGET ON CACHE BOOL "Standard transport" FORCE)
+    set(FRIDA_C_KEEP_SYMBOLS ON CACHE BOOL "Keep experimental host symbols" FORCE)
+    add_subdirectory("${FRIDA_C_ROOT}" frida)
+    target_sources(frida-gadget PRIVATE src/bridge.c src/modules.c src/standard-gadget.c)
+    target_include_directories(frida-gadget PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_definitions(frida-gadget PRIVATE ENGINE_STANDARD_GADGET)
+    # Defer Gadget startup until JNI_OnLoad has stored the real VM. No generated core edits.
+    set_property(SOURCE "${FRIDA_C_ROOT}/subprojects/frida-core/valac/gadget/gadget-glue.c"
+        DIRECTORY "${FRIDA_C_ROOT}/subprojects/frida-core" APPEND PROPERTY
+        COMPILE_DEFINITIONS frida_gadget_load=engine_gadget_defer)
+    get_target_property(gadget_link_options frida-gadget LINK_OPTIONS)
+    list(FILTER gadget_link_options EXCLUDE REGEX "version-script=")
+    set_property(TARGET frida-gadget PROPERTY LINK_OPTIONS "${gadget_link_options}")
+    target_link_options(frida-gadget PRIVATE "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
+    add_custom_target(engine_instrumentation ALL
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:frida-gadget>"
+            "${CMAKE_BINARY_DIR}/libengine_instrumentation.so"
+        DEPENDS frida-gadget)
+else()
+add_subdirectory("${FRIDA_C_ROOT}/subprojects/frida-gum" gum)
+add_library(engine_instrumentation SHARED src/bridge.c src/modules.c)
+set_target_properties(engine_instrumentation PROPERTIES C_STANDARD 11 C_VISIBILITY_PRESET hidden)
+target_link_libraries(engine_instrumentation PRIVATE Frida::GumJS log)
+target_link_options(engine_instrumentation PRIVATE
+    "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map"
+    "LINKER:-Bsymbolic")
+endif()

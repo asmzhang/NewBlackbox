@@ -29,6 +29,8 @@ public class NativeCore {
     public static native void init(int apiLevel);
 
     public static native void enableIO();
+    /** Kernel Binder identity before the container's virtual UID translation. */
+    public static native int getRealCallingUid();
 
     public static native void addIORule(String targetPath, String relocatePath);
 

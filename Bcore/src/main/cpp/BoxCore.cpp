@@ -132,6 +132,7 @@ bool disableResourceLoading(JNIEnv *env, jclass clazz) {
 }
 
 static JNINativeMethod gMethods[] = {
+        {"getRealCallingUid", "()I", (void *) +[](JNIEnv *env, jclass) -> jint { return BinderHook::getRealCallingUid(env); }},
         {"disableHiddenApi", "()Z",                               (void *) disableHiddenApi},
         {"disableResourceLoading", "()Z",                         (void *) disableResourceLoading},
         {"hideXposed", "()V",                                     (void *) hideXposed},

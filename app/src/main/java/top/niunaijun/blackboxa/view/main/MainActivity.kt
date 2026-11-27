@@ -15,6 +15,7 @@ import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.input.input
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
+import top.niunaijun.blackboxa.BuildConfig
 import top.niunaijun.blackboxa.app.App
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
@@ -40,6 +41,7 @@ class MainActivity : LoadingActivity() {
         private const val TAG = "MainActivity"
         private const val STORAGE_PERMISSION_REQUEST_CODE = 1001
         private const val VPN_PERMISSION_REQUEST_CODE = 1002
+        private const val ENGINE_MENU_ID = 0x454e4701
 
         fun start(context: Context) {
             val intent = Intent(context, MainActivity::class.java)
@@ -392,6 +394,9 @@ class MainActivity : LoadingActivity() {
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
         try {
             menuInflater.inflate(R.menu.menu_main, menu)
+            if (BuildConfig.NATIVE_ENGINE_ENABLED && BuildConfig.NATIVE_ENGINE_CONTROL && BuildConfig.NATIVE_ENGINE_STANDARD && BuildConfig.DEBUG) {
+                menu?.add(0, ENGINE_MENU_ID, 0, "分析会话")
+            }
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Error creating options menu: ${e.message}")
@@ -402,6 +407,9 @@ class MainActivity : LoadingActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         try {
             when (item.itemId) {
+                ENGINE_MENU_ID -> {
+                    startActivity(Intent().setClassName(this, "top.niunaijun.blackboxa.view.analysis.AnalysisActivity"))
+                }
                 R.id.main_git -> {
                     val intent =
                             Intent(

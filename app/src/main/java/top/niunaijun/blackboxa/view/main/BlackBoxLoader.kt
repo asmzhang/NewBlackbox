@@ -9,6 +9,7 @@ import top.niunaijun.blackbox.app.BActivityThread
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback
 import top.niunaijun.blackbox.app.configuration.ClientConfiguration
 import top.niunaijun.blackboxa.app.App
+import top.niunaijun.blackboxa.BuildConfig
 import top.niunaijun.blackboxa.app.rocker.RockerManager
 import top.niunaijun.blackboxa.biz.cache.AppSharedPreferenceDelegate
 
@@ -121,6 +122,11 @@ class BlackBoxLoader {
 
     fun addLifecycleCallback() {
         try {
+            if (BuildConfig.NATIVE_ENGINE_ENABLED) {
+                Class.forName("dev.nativeengine.host.EngineIntegration")
+                    .getMethod("install")
+                    .invoke(null)
+            }
             BlackBoxCore.get()
                     .addAppLifecycleCallback(
                             object : AppLifecycleCallback() {

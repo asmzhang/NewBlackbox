@@ -1,0 +1,6 @@
+{
+  global: JNI_OnLoad; Java_dev_nativeengine_InstrumentationSession_*;
+          engine_jbs_data; engine_jbs_claim; engine_jbs_publish; engine_jbs_fns;
+          engine_jbs_fail;
+  local: *;
+};

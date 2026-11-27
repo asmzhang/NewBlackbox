@@ -8,6 +8,7 @@ import android.os.Bundle;
 
 
 public class AppLifecycleCallback implements Application.ActivityLifecycleCallbacks {
+    public android.os.IBinder getEngineController() { return null; }
     public static AppLifecycleCallback EMPTY = new AppLifecycleCallback() {
 
     };

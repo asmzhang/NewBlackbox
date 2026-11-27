@@ -1340,4 +1340,11 @@ public class BActivityThread extends IBActivityThread.Stub {
         List<ProviderInfo> providers;
         Object info;
     }
+    @Override public IBinder getEngineController() {
+        for (AppLifecycleCallback callback : BlackBoxCore.get().getAppLifecycleCallbacks()) {
+            IBinder binder = callback.getEngineController();
+            if (binder != null) return binder;
+        }
+        return null;
+    }
 }

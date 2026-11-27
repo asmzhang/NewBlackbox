@@ -371,4 +371,9 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     public void systemReady() {
         mBroadcastManager.startup();
     }
+    @Override public IBinder getEngineController(String packageName, String processName, int userId) throws RemoteException {
+        if (top.niunaijun.blackbox.core.NativeCore.getRealCallingUid() != BlackBoxCore.getHostUid()) throw new SecurityException("host UID required");
+        ProcessRecord record = BProcessManagerService.get().findProcessRecord(packageName, processName, userId);
+        return record == null || record.bActivityThread == null ? null : record.bActivityThread.getEngineController();
+    }
 }

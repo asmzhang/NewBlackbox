@@ -40,6 +40,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".view.list.ListActivity" />
+        <activity android:name=".view.analysis.AnalysisActivity" android:exported="false" />
         <activity android:name=".view.fake.FakeManagerActivity" />
 
         <activity
