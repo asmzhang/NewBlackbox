@@ -1,0 +1,42 @@
+{
+  "schema_version": "nb-deps-lock-1.0",
+  "main_project": "NewBlackbox",
+  "policy": "govern-build-derivatives-not-repo-boundaries",
+  "frida_c": {
+    "path": "../frida-c",
+    "commit": "92554433343348117dd62477a1cddf2e4301eac0",
+    "role": "runtime-build-dependency"
+  },
+  "runtime_source": {
+    "android_js_path": "deps/npm-gumjs-runtime/node_modules/frida-java-bridge/lib/android.js",
+    "sha256": "22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD",
+    "java_bridge_version": "6.3.9"
+  },
+  "offset_spec": "api33-arm64:jni16/quick24",
+  "generated_derivatives": {
+    "android_js": "artifacts/instrumentation-standard-arm64/_engine/bindings/gumjs/runtime-priv/node_modules/frida-java-bridge/lib/android.js",
+    "java_js": "artifacts/instrumentation-standard-arm64/_engine/bindings/gumjs/runtime-priv/out-qjs/java.js",
+    "gumquickscript_java_h": "artifacts/instrumentation-standard-arm64/_engine/bindings/gumjs/gumquickscript-java.h",
+    "instrumentation_so": "artifacts/instrumentation-jni/arm64-v8a/libengine_instrumentation.so"
+  },
+  "exported_symbols": [
+    "engine_jbs_data",
+    "engine_jbs_claim",
+    "engine_jbs_publish",
+    "engine_jbs_fns",
+    "engine_jbs_fail"
+  ],
+  "generated_markers": [
+    "engine_jbs_data",
+    "engine_jbs_fail",
+    "delete_replacement_method_if_owner",
+    "refusing to install client hooks",
+    "dlsym"
+  ],
+  "build": {
+    "script": "tools/build.ps1",
+    "command": "tools/build.ps1 -Instrumentation -StandardGadget -Probe -Control -Target engine -SdkRoot D:\\platform\\Android\\Sdk",
+    "requires_process_executionpolicy_bypass": true,
+    "single_source_rule": "runtime-priv/node_modules and gumquickscript-java.h are generated derivatives; never hand-edit them"
+  }
+}
