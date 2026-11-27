@@ -31,7 +31,11 @@ def verify(serial):
             if predicate(last):return last
             time.sleep(.02)
         raise AssertionError('wait timed out: '+str(last)[:800])
-    def read():return json.loads(adb('exec-out','run-as',HOST,'cat',DIRECTORY+'nativeengine-resident-state.json'))
+    def read():
+        try:
+            return json.loads(adb('exec-out','run-as',HOST,'cat',DIRECTORY+'nativeengine-resident-state.json'))
+        except (ValueError, subprocess.CalledProcessError):
+            return {}
     def connect():
         nonlocal session,script,api
         session=device.attach(pid)
@@ -126,7 +130,7 @@ def verify(serial):
         call(original['instance_id'],'fixture_add',20,22)
         check('observer_does_not_match_other_namespace',task(copy_task)['observed_calls']==0)
         saved=api.status();script.unload();session.detach();script=session=None;api=None
-        after=until(read,lambda x:x['controller']=='phone')
+        after=until(read,lambda x:x.get('controller')=='phone')
         row=next(t for t in after['tasks'] if t['task_id']==copy_task)
         check('copy_observer_and_pin_survive_pc_disconnect',row['state']=='running' and row['binding_held'])
         connect()
