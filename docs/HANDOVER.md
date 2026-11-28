@@ -57,6 +57,9 @@ offset_spec `api33-arm64:jni16/quick24`。
   `tools/regression/p18_control.py`（runner 引用该路径）；`work/p18_control.py` 只是历史本地副本。
 - 回归 runner：`tools/regression/run_regression.ps1 -Serial <id>`（顺序执行全量阶段，
   输出 artifacts/regression-summary.json）。
+- 验收输入基线：两份跨报告 join 的原始报告已快照提交在 `tools/regression/baseline/`；
+  `tools/baseline_reports.py` 的 `bootstrap()` 会在 check_e0_ledger / check_p2_core_b /
+  check_e1 / evidence_query 读到 artifacts 缺文件时自动按字节补齐（绝不覆盖已有文件）。
 - P17 各 check 脚本：功能组要 `--serial`，本地组（E12/F0/F1）不要 `--serial`。
 - PowerShell `$PID` 只读，取 fixture pid 用 `$fixturePid` 变量。
 - 无签名 .ps1/后台 pwsh 作业需内联 `Set-ExecutionPolicy -Scope Process Bypass`。
