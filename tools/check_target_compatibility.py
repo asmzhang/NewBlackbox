@@ -14,8 +14,9 @@ import xml.etree.ElementTree as ET
 from engine_client import EngineClient
 
 
-PACKAGE = 'com.twuppt.oeghtzfdih'
-HOST = 'top.niunaijun.blackbox'
+# audit ③: names kept as aliases of the shared constants (constants.py).
+from constants import HOST_APP as _HOST_APP, TARGET_PACKAGE as PACKAGE  # noqa: E402
+HOST = _HOST_APP  # historical export; other modules may import HOST from here
 
 
 def resume_target(adb):

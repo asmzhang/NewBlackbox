@@ -74,6 +74,20 @@ static volatile gint call_lease_count;
 #define ENGINE_JBS_DATA_SIZE 64
 #define ENGINE_JBS_FN_COUNT  12
 
+/* Carrier data layout (offsets in bytes; written once by the owner realm and
+ * only ever read afterwards — see android.js "ENGINE_FN_*" slot table, which
+ * must stay index-aligned with ENGINE_JBS_FN_COUNT here):
+ *   +0  GMutex lock               (owner-initialized, shared by all realms)
+ *   +8  GHashTable *methods       replacement-method table (method -> clone)
+ *   +16 GHashTable *replacements  reverse lookup (clone -> original)
+ *   +24 gpointer last_seen_art_method
+ *   +32 gint32 instrumented flag  (ART quick entrypoints patched)
+ *   +40 gint32 replacements-taught flag
+ * The published fns[0..11] slot table (which CModule symbol lands in which
+ * slot, incl. slot 10 = atomic compare-and-delete variant of slot 1 and
+ * slot 11 = reserved/NULL) is documented in android.js next to the
+ * ENGINE_FN_* constants — the two tables must stay index-aligned.
+
 /* Carrier status: 0 = not published, 1 = published & ready, 2 = failed. */
 #define ENGINE_JBS_STATUS_PENDING   0
 #define ENGINE_JBS_STATUS_READY     1

@@ -1,5 +1,21 @@
 'use strict';
 // Connection-owned Java Bridge service. Reflection avoids initializing indexed classes.
+//
+// PROTOCOL OVERVIEW (audit ☆7 — this file is five roles in one; the PC-side
+// twin lives in tools/engine_session.py, the APK-side injector in
+// engine-core/.../ResidentRuntime.java; the request globals are documented in
+// tools/protocol.py JS_GLOBALS):
+//   Spec global        __engineJavaServiceSpec { op, token, ... } (one per script)
+//   Ops (dispatch)     list_ops / query / instances / resolve / call / batch /
+//                      observe_start|stop / trace_start|stop / unbind / poll / …
+//   Polling beat       drainCalls every 10ms; recv re-arms on_message (fail-soft)
+//   Limits             `limits` below bound every reply / enumeration (24KiB
+//                      reply cap: reply_bytes).
+//   nativeBinding      resolves a Java method's ArtMethod native entry points:
+//                      jniCode at ArtMethod+16, quickCode at +24 — the pinned
+//                      pair spelled in tools/evidence_ledger.py OFFSET_SPEC
+//                      ("api33-arm64:jni16/quick24"). Distances other than 0
+//                      are reported but only distance==0 is classified observed.
 const jspec = __engineJavaServiceSpec;
 const limits = { handles: 128, loaders: 32, page: 32, classes: 20000,
   methods: 8192, array: 256, string: 4096, depth: 8, reply_bytes: 24576 };

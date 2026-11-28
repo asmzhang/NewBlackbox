@@ -3,7 +3,7 @@
 检查日期：2026-11-24。源码位置：`D:\work\test\frida-c`。
 
 检查基线：`main`，提交 `cf1ffd683cd562e945c470a2e0173ebc29bdedb2`。
-本文已更新到本地构建及小米真机复测结果；完整证据见 [复测记录](frida-c-verification-20261124.md)。
+本文已更新到本地构建及小米真机复测结果；构建/依赖治理现状（单源再生、deps.lock、nb doctor）见 [DEPENDENCIES.md](DEPENDENCIES.md)。
 
 获取结果：浅克隆，完整工作树共 62,359 个受跟踪文件，缺失 Git 对象为 0，工作树干净。CMake 能解析四个 Android preset；这项检查不代表 Android 产物已构建成功。
 

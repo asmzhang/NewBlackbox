@@ -16,7 +16,8 @@ from engine_client import EngineClient, RpcError, TargetUnavailable
 from scoped_trace import runtime_source
 
 SCRIPTS = Path(__file__).parent / 'scripts'
-TERMINAL = {'completed', 'stopped', 'failed', 'invalidated', 'detached'}
+# audit ③: single source in protocol.py (was copy-pasted).
+from protocol import TERMINAL_TASK_STATES as TERMINAL  # noqa: E402
 CALL_TERMINAL = {'succeeded', 'failed', 'cancelled', 'invalidated', 'detached'}
 
 
@@ -71,6 +72,9 @@ class TargetSession:
         self.capabilities = deepcopy(self.runtime.get('capabilities', {}))
         if self.runtime_revision < 2:
             self.client.close()
+            # "P9" = the engine era that introduced managed tasks (runtime
+            # reports its own revision). Historical stage codes (P9, P11, …)
+            # index docs/P*.md; the current managed surface supersedes them.
             raise RuntimeError('UNSUPPORTED_RUNTIME: managed tasks require the P9 host (runtime_revision >= 2)')
         if self.runtime['pid'] != pid:
             self.client.close()
@@ -338,6 +342,9 @@ class TargetSession:
             if kind == 'java.service' and any(task.kind == kind for task in self._live_scripts()):
                 raise RuntimeError('TASK_CONFLICT: one retained Java service per session')
             if kind == 'java.service' and self.runtime_revision < 3:
+                # "P11" = the engine era that added the retained Java worker
+                # service (java-service.js). See docs/P11*.md for the stage that
+                # introduced runtime_revision 3 on the device.
                 raise RuntimeError('UNSUPPORTED_RUNTIME: Java worker service requires P11 runtime_revision >= 3')
             if len(self._live_scripts()) >= 16: raise RuntimeError('TASK_LIMIT: at most 16 live scripts')
             if kind == 'native.trace' and any(task.kind == kind for task in self._live_scripts()):

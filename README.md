@@ -1,5 +1,7 @@
 # BlackBox - Virtual Engine
 
+> 本仓库的工程文档以 [docs/INDEX.md](docs/INDEX.md) 为裁决入口（现状看 PANORAMA/HANDOVER，依赖治理看 DEPENDENCIES，命令契约看 STABLE_ENGINE_SURFACE）；本文其余部分是上游 BlackBox 与引擎演进说明。
+
 本分支的 Android 工具主体只有 NewBlackbox 宿主 APK；引擎以库的形式内置。
 当前手机默认使用直接 Frida JS：编辑/导入、加载/卸载和日志，详见 [JS 工作区](docs/P16_JS_WORKSPACE.md)。
 P17 收敛重复状态与日志，兼容 Java 服务按需加载，见 [代码收敛](docs/P17_CODE_CLEANUP.md)。

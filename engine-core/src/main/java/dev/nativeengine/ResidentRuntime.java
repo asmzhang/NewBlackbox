@@ -185,6 +185,22 @@ public final class ResidentRuntime {
             } catch (Exception failure) { lastError = failure.toString(); }
         }
     }
+    /**
+     * Binder RPC dispatcher (audit ★5: ResidentRuntime is a deliberate static
+     * God singleton — one per process, so its ~20 static fields at :28-45 are
+     * the engine's process state. Section map for cold readers:
+     *   :28-45   static state          (identity, REQUESTS/TASKS registries, endpoint)
+     *   :70      poll beat             (50ms WORK scheduler drains events)
+     *   :188-253 operation()           (this method: ~10-op Binder dispatch)
+     *   :254-322 managed-script assembly  (source strings mirror the PC twin
+     *            tools/engine_session.py — the __engine*Spec protocol is
+     *            documented in tools/protocol.py; keep both sides in sync)
+     *   :480-530 poll event routing     (task terminal states -> REQUESTS)
+     *   :531-541 save()/restore        (nativeengine-resident-state.json)
+     *   :543-565 Binder.onTransact     (single transaction entry)
+     * Do NOT split this class: the statics form one lifecycle and the audit
+     * decision was section documentation, not a refactor.)
+     */
     private static void operation(String actor, String method, JSONObject p, String request) throws Exception {
         if ("java".equals(method)) {
             if (javaScript == 0) {

@@ -55,10 +55,15 @@ class E11UnsupportedError(E11Error):
     kind = "UNSUPPORTED"
 
 
+# audit ③: bounds logic shared with common_validate.bounded_string; the kernel
+# spec-error contract (raised exception class) is preserved verbatim.
+from common_validate import (  # noqa: E402  audit ③ shared skeletons
+    bounded_string as _shared_bounded_string, capability_decision,
+)
+
+
 def _bounded_string(value: Any, name: str, maximum: int = 256) -> str:
-    if not isinstance(value, str) or not value or len(value) > maximum:
-        raise E11SpecError(f"{name} must be a bounded non-empty string")
-    return value
+    return _shared_bounded_string(value, name, maximum, error=E11SpecError)
 
 
 def _bounded_int(name: str, value: Any, low: int, high: int) -> int:
@@ -87,9 +92,12 @@ def validate_batch_spec(spec: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(items, list) or not items or len(items) > max_items:
         raise E11BudgetError("items must be a non-empty list within max_items")
     normalized_items, seen = [], set()
-    for item in items:
-        if not isinstance(item, dict):
+    for original_item in items:
+        if not isinstance(original_item, dict):
             raise E11SpecError("each item must be an object")
+        # Work on a copy: normalization must never mutate the caller's spec
+        # (audit finding e11:105 — in-place writes leak into caller dicts).
+        item = dict(original_item)
         item_id = _bounded_string(item.get("id"), "item.id", 128)
         if item_id in seen:
             raise E11SpecError("duplicate item id")
@@ -216,7 +224,7 @@ class E11BatchAnalysis:
                     "offset_spec": OFFSET_SPEC, "batch_version": BATCH_VERSION}
         runtime_revision = int(self.session.runtime_revision or 0)
         detail = {
-            "supported": runtime_revision >= 3 and OFFSET_SPEC == "api33-arm64:jni16/quick24",
+            "supported": capability_decision(self.session)["supported"],  # audit ③ shared decision
             "runtime_revision": runtime_revision,
             "offset_spec": OFFSET_SPEC,
             "batch_version": BATCH_VERSION,
@@ -379,7 +387,8 @@ class E11BatchAnalysis:
             "batch_id": batch_id,
             "batch_version": BATCH_VERSION,
             "schema_version": "e11-batch-schema-1.0",
-            "kernel_version": "e8-kernel-1.0",
+            # Truthful producer identity (was "e8-kernel-1.0" — e9 template residue).
+            "kernel_version": BATCH_VERSION,
             "offset_spec": OFFSET_SPEC,
             "serial": getattr(self.session, "serial", None),
             "pid": self.session.pid,

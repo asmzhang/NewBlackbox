@@ -20,6 +20,7 @@ from e11_batch_analysis import (  # noqa: E402
     probe_memory_dump_capability,
     validate_batch_spec,
 )
+from checklib import dict_check  # noqa: E402
 from engine_session import TargetSession  # noqa: E402
 from evidence_ledger import EvidenceLedger, OFFSET_SPEC  # noqa: E402
 from fixture_control import PACKAGE, start_fixture  # noqa: E402
@@ -106,10 +107,7 @@ def make_batch(pid: int, fixture_instance_id: str, libc_instance_id: str) -> dic
 def verify(serial: str, pid: int) -> dict:
     checks, evidence = {}, {}
 
-    def check(name, condition):
-        checks[name] = bool(condition)
-        if not condition:
-            raise AssertionError(name)
+    check = dict_check(checks)  # audit ③: shared checker (checklib.py)
 
     with TargetSession(serial, pid, timeout=15) as session:
         check("fixture_package", session.runtime.get("package") == PACKAGE)
@@ -123,8 +121,11 @@ def verify(serial: str, pid: int) -> dict:
         check("libc_instance_available", libc is not None)
 
         batch = make_batch(pid, fixture["instance_id"], libc["instance_id"])
+        pre_validation = json.loads(json.dumps(batch))
         normalized = validate_batch_spec(batch)
         check("batch_spec_validation", normalized["batch_id"] == batch["batch_id"])
+        # Audit regression guard: normalization must never mutate caller's spec.
+        check("spec_input_not_mutated", batch == pre_validation)
         check("batch_item_count", len(normalized["items"]) == 5)
         check("item_kinds_present",
               {item["kind"] for item in normalized["items"]} ==
@@ -172,6 +173,8 @@ def verify(serial: str, pid: int) -> dict:
         check("batch_status_completed", result["status"] == "completed")
         check("batch_id_matches", result["batch_id"] == batch["batch_id"])
         check("batch_versioned", result["batch_version"] == BATCH_VERSION)
+        # Audit regression guard: report must name its true producer (was e8 residue).
+        check("kernel_version_truthful", result["kernel_version"] == BATCH_VERSION)
         check("offset_spec_pinned", result["offset_spec"] == OFFSET_SPEC)
         check("no_failures", not result["failures"])
 

@@ -3,6 +3,21 @@
 > 本地固化文档，不提交任何仓库（新仓库 frida-c 与 NewBlackbox 均为他人/本地工作树）。
 > 日期：2026-11-26。设备：3e6f1443（Redmi marble，Android 13 / API 33 / arm64）。
 
+> **状态横幅（2026-11-28 审计后更新）**：第 3 节"手动同步 android.js + 删生成物"的做法**已过时**——最终依赖治理（见 docs/DEPENDENCIES.md 与 deps.lock）把构建链改为自动再生：generate-runtime.py 每次生成前镜像 vendored node_modules，CMake custom command 的 DEPENDS 已包含 deps 里的 android.js/objc/swift JS。现在修改 deps/android.js 后**直接跑 build.ps1 即可**，nb doctor 会校验 source/generated sha256 一致性。本文件其余内容（根因、术语、验证数据）仍有效。
+
+## 0. 术语表（audit ★6：三层各一套名词，先统一）
+
+| 术语 | 定义位置 | 含义 |
+|---|---|---|
+| carrier / jbs | bridge.c `EngineJavaBridgeCarrier`、android.js `engineJbs` | **同一物**：libengine_instrumentation.so 内 64 字节进程级共享状态 + 12 个函数槽（jbs = Java Bridge State，审计后统一叫 carrier） |
+| keeper | bridge.c `load_java_bridge_keeper()` 创建的永驻 qjs 脚本 | 唯一 owner realm；进程生命周期持有、永不 unload、不进 session->scripts |
+| owner | android.js `engineResolveRole()` → 'owner' | 持有 CModule 与 ART 补丁的 realm（= keeper） |
+| client | `engineResolveRole()` → 'client' | 共享 owner 的表/函数地址、从不写机器码的用户脚本 realm |
+| standalone | `engineResolveRole()` → 'standalone' | 无 carrier 时走上游原版行为（PC 侧 frida 注入场景） |
+| failed | `engineFailSharedBootstrap()` | owner bootstrap 失败；后续共享请求 fail-fast |
+| slot 10 / delete-if-owner | android.js `ENGINE_FN_DELETE_IF_OWNER_ATOMIC` | 原子 compare-and-delete；client 的 revert 只走这一条 |
+| slot 11 | 预留，必须为 NULL | 读到非空 = native 与 JS runtime 脱钩（deps.lock sha256 可定位） |
+
 ## 1. 问题与根因（第一性原理）
 
 - ART quick entrypoints（`art_quick_generic_jni_trampoline` / `art_quick_to_interpreter_bridge` / `art_quick_resolution_trampoline`）是**进程唯一一份机器码**，Java hook 靠原地 patch 前 8/16 字节。

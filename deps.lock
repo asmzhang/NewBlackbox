@@ -4,13 +4,15 @@
   "policy": "govern-build-derivatives-not-repo-boundaries",
   "frida_c": {
     "path": "../frida-c",
-    "commit": "92554433343348117dd62477a1cddf2e4301eac0",
+    "commit": "4a0d508cf0233e7b9639794abaf973ad296a8e26",
     "role": "runtime-build-dependency"
   },
   "runtime_source": {
     "android_js_path": "deps/npm-gumjs-runtime/node_modules/frida-java-bridge/lib/android.js",
-    "sha256": "22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD",
-    "java_bridge_version": "6.3.9"
+    "sha256": "9DDADFB4E66BB926DCDBFAB53235E765591B50B5DFB71A179D4075F59746EB6C",
+    "java_bridge_version": "6.3.9",
+    "engine_fn_count": "ENGINE_JBS_FN_COUNT=12 slots 0..9 used (10=delete_if_owner, 11 reserved)",
+    "engine_fn_count_used": "10"
   },
   "offset_spec": "api33-arm64:jni16/quick24",
   "generated_derivatives": {

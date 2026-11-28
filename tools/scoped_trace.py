@@ -1,5 +1,7 @@
 """Shared source assembly for the same Gum scoped Trace in fixtures and startup profiles."""
 import json
+
+import protocol
 from pathlib import Path
 
 
@@ -12,9 +14,9 @@ def runtime_source():
 
 def verify_trace(events, spec):
     payloads = [event['message'].get('payload', {}) for event in events]
+    # audit ③: event names from protocol.py (single source; was an inline copy).
     groups = {name: [item for item in payloads if item.get('event') == name] for name in
-              ('scoped-trace-armed', 'scoped-trace-enter', 'scoped-trace-stopped',
-               'scoped-trace-return', 'scoped-trace-cleaned', 'scoped-trace-attributed')}
+              protocol.TRACE_EVENTS}
     stops = groups['scoped-trace-stopped']
     enters = groups['scoped-trace-enter']
     result = {

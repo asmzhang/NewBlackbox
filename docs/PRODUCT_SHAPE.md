@@ -1,5 +1,7 @@
 # 项目交付形态：一个 Android 宿主，一套内置引擎
 
+> 状态横幅（2026-11-28）：本文写于 P17 时代，交付形态的现行权威是 [STABLE_ENGINE_SURFACE.md](STABLE_ENGINE_SURFACE.md)（F0 nb.py 命令契约）与 [PANORAMA.md](PANORAMA.md)；本文保留供考古。
+
 本项目的 Android 工具主体是现有 NewBlackbox APK。
 Java Hook、Native Hook、Trace、原生调用和事件回传应作为它的内置能力，
 由手机独立使用，PC 可选接管同一个目标会话。

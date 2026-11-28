@@ -55,10 +55,15 @@ class E10UnsupportedError(E10Error):
     kind = "UNSUPPORTED"
 
 
+# audit ③: bounds logic shared with common_validate.bounded_string; the kernel
+# spec-error contract (raised exception class) is preserved verbatim.
+from common_validate import (  # noqa: E402  audit ③ shared skeletons
+    bounded_string as _shared_bounded_string, capability_decision,
+)
+
+
 def _bounded_string(value: Any, name: str, maximum: int = 256) -> str:
-    if not isinstance(value, str) or not value or len(value) > maximum:
-        raise E10SpecError(f"{name} must be a bounded non-empty string")
-    return value
+    return _shared_bounded_string(value, name, maximum, error=E10SpecError)
 
 
 def validate_control_spec(spec: dict[str, Any]) -> dict[str, Any]:
@@ -164,7 +169,7 @@ class E10ControlledExecution:
                     "offset_spec": OFFSET_SPEC, "control_version": CONTROL_VERSION}
         runtime_revision = int(self.session.runtime_revision or 0)
         detail = {
-            "supported": runtime_revision >= 3 and OFFSET_SPEC == "api33-arm64:jni16/quick24",
+            "supported": capability_decision(self.session)["supported"],  # audit ③ shared decision
             "runtime_revision": runtime_revision,
             "offset_spec": OFFSET_SPEC,
             "control_version": CONTROL_VERSION,

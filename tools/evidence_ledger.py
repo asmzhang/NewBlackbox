@@ -18,6 +18,12 @@ from pathlib import Path
 from typing import Any
 
 
+# Semantic of the pinned offset pair (audit ☆12 — previously spelled out only in
+# tools/scripts/java-service.js): on this pinned device/runtime (API 33, arm64)
+# a Java ArtMethod's native entry points live at fixed offsets inside the
+# ArtMethod struct — jniCode at +16 and quickCode at +24. Every kernel gate and
+# annotation compares against this constant, so it must never be edited without
+# re-proving the offsets on the target device (see docs/P1_CORE_BINDINGS.md).
 OFFSET_SPEC = "api33-arm64:jni16/quick24"
 ALLOWED_LEVELS = {"observed", "inferred", "unknown"}
 

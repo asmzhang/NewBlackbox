@@ -31,10 +31,15 @@ class SymbolResolutionError(E4TargetError):
     kind = "SYMBOL_RESOLUTION_ERROR"
 
 
+# audit ③: bounds logic shared with common_validate.bounded_string; the kernel
+# spec-error contract (raised exception class) is preserved verbatim.
+from common_validate import (  # noqa: E402  audit ③ shared skeletons
+    bounded_string as _shared_bounded_string, capability_decision,
+)
+
+
 def _bounded_string(value: Any, name: str, maximum: int = 256) -> str:
-    if not isinstance(value, str) or not value or len(value) > maximum:
-        raise E4TargetError(f"{name} must be a bounded non-empty string")
-    return value
+    return _shared_bounded_string(value, name, maximum, error=E4TargetError)
 
 
 class E4TargetAdapter:
@@ -49,7 +54,7 @@ class E4TargetAdapter:
             return {"supported": True, "runtime_revision": self.session.runtime_revision,
                     "offset_spec": OFFSET_SPEC}
         runtime_revision = int(self.session.runtime_revision or 0)
-        supported = runtime_revision >= 3 and OFFSET_SPEC == "api33-arm64:jni16/quick24"
+        supported = capability_decision(self.session)["supported"]  # audit ③ shared decision
         detail = {"supported": supported, "runtime_revision": runtime_revision,
                   "offset_spec": OFFSET_SPEC, "kind": "e4_capability_gate"}
         self.ledger.append(

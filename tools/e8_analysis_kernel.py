@@ -17,6 +17,7 @@ from typing import Any
 
 from e6_analysis_session import E6AnalysisSession, validate_analysis_spec
 from e7_analysis_campaign import E7CampaignRunner, validate_campaign_spec
+from e12_local_workbench import classify_stage  # noqa: E402  audit ③ shared classifier
 from evidence_ledger import EvidenceLedger, OFFSET_SPEC
 
 
@@ -110,29 +111,12 @@ def capabilities(session: Any | None = None) -> dict[str, Any]:
 
 
 def _report_type(path: Path, data: dict[str, Any]) -> str:
-    name = path.name
-    if "p18-ctl-" in name:
-        return "P18"
-    if "p17-" in name or name.startswith("e7-reg-check_") or name.startswith("e6-reg-check_") or name.startswith("e5-reg-check_"):
-        return "P17"
-    if "e8-" in name:
-        return "E8"
-    if "e7-" in name:
-        return "E7"
-    if "e6-" in name:
-        return "E6"
-    if "e5-" in name:
-        return "E5"
-    if "e4-" in name:
-        return "E4"
-    if "e3-" in name:
-        return "E3"
-    if "e2-" in name:
-        return "E2"
-    if "e1-" in name:
-        return "E1"
-    if "p1-core" in name or "p1core" in name:
-        return "P1-core"
+    """Stage classifier (audit ③: delegates to e12.classify_stage so both
+    surfaces share one family rule set; keeps the E6/E7 content fallbacks
+    for reports whose filename lacks a stage prefix)."""
+    stage = classify_stage(path.name)
+    if stage != "other":
+        return stage
     if isinstance(data.get("campaign_id"), str):
         return "E7"
     if isinstance(data.get("analysis_id"), str):

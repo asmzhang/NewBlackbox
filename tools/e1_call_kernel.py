@@ -37,10 +37,10 @@ class BudgetError(E1Error):
     kind = "BUDGET_EXCEEDED"
 
 
-def _bounded_string(value: Any, name: str, maximum: int = 256) -> str:
-    if not isinstance(value, str) or not value or len(value) > maximum:
-        raise ValueError(f"{name} must be a bounded non-empty string")
-    return value
+# audit ③: shared bounded-string skeleton (single source in common_validate.py).
+from common_validate import (  # noqa: E402  audit ③ shared skeletons
+    bounded_string as _bounded_string, capability_decision,
+)
 
 
 def validate_call_spec(spec: dict[str, Any]) -> dict[str, Any]:
@@ -132,7 +132,7 @@ class E1CallKernel:
             return {"supported": True, "runtime_revision": self.session.runtime_revision,
                     "offset_spec": OFFSET_SPEC}
         runtime_revision = int(self.session.runtime_revision or 0)
-        supported = runtime_revision >= 3 and OFFSET_SPEC == "api33-arm64:jni16/quick24"
+        supported = capability_decision(self.session)["supported"]  # audit ③ shared decision
         detail = {"supported": supported, "runtime_revision": runtime_revision,
                   "offset_spec": OFFSET_SPEC, "kind": "capability_gate"}
         self.ledger.append(

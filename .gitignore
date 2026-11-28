@@ -26,3 +26,5 @@ local.properties
 /artifacts/
 /.deps/
 __pycache__/
+# 本地手工工作层（一次性探针/历史 runner）。统一 runner 已入库 tools/regression/。
+/work/

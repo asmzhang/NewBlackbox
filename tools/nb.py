@@ -62,6 +62,21 @@ def surface_capabilities() -> dict[str, Any]:
     }
 
 
+def require_section(report: dict[str, Any], name: str) -> dict[str, Any]:
+    """Audit guard: a renamed/missing producer scenario must fail loudly.
+
+    Summaries used to fall back to {} and render every field as null —
+    a silent degradation when a check report's scenario key changed.
+    """
+    section = report.get(name)
+    if not isinstance(section, dict) or not section:
+        raise ValueError(
+            f"report is missing required '{name}' section "
+            "(producer scenario renamed or report is not a check report?)"
+        )
+    return section
+
+
 def summarize_bind(report: dict[str, Any]) -> dict[str, Any]:
     joins = report.get("observed_joins", [])
     if not isinstance(joins, list):
@@ -79,9 +94,7 @@ def summarize_bind(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def summarize_call(report: dict[str, Any]) -> dict[str, Any]:
-    evidence = report.get("evidence", {})
-    if not isinstance(evidence, dict):
-        evidence = {}
+    evidence = require_section(report, "evidence")
     java_call = evidence.get("java_call", {})
     native_call = evidence.get("native_call", {})
     batch = evidence.get("batch", {})
@@ -112,10 +125,8 @@ def summarize_call(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def summarize_scope(report: dict[str, Any]) -> dict[str, Any]:
-    evidence = report.get("evidence", {})
-    if not isinstance(evidence, dict):
-        evidence = {}
-    primary = evidence.get("getpid_scope", {})
+    evidence = require_section(report, "evidence")
+    primary = require_section(evidence, "getpid_scope")
     return {
         "surface_version": SURFACE_VERSION,
         "command": "scope",
@@ -137,10 +148,8 @@ def summarize_scope(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def summarize_campaign(report: dict[str, Any]) -> dict[str, Any]:
-    evidence = report.get("evidence", {})
-    if not isinstance(evidence, dict):
-        evidence = {}
-    campaign = evidence.get("campaign", {})
+    evidence = require_section(report, "evidence")
+    campaign = require_section(evidence, "campaign")
     return {
         "surface_version": SURFACE_VERSION,
         "command": "campaign",

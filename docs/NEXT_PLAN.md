@@ -1,6 +1,6 @@
 > 状态更新（2026-11-25，P17）：直接 JS 路径完成代码收敛，512 项本轮检查通过。
-> 当前说明见 code-cleanup.md；操作入口仍是 NewBlackbox 同一页和可选官方 Frida PC。
-> 以下保留此前计划供对照，当前全景见 panorama-and-priorities.md。
+> 当前说明见 [P17_CODE_CLEANUP.md](P17_CODE_CLEANUP.md)；操作入口仍是 NewBlackbox 同一页和可选官方 Frida PC。
+> 以下保留此前计划供对照，当前全景见 [PANORAMA.md](PANORAMA.md)（2026-11-28 定格）。
 
 # 下一阶段：手机独立运行，PC 接管同一会话
 

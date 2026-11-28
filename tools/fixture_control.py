@@ -4,9 +4,9 @@ import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from check_target_compatibility import HOST
-
-PACKAGE = 'dev.nativeengine.fixture'
+# audit ③: shared identity constants (constants.py); PACKAGE/HOST names kept
+# for all existing import sites (check scripts import PACKAGE from here).
+from constants import FIXTURE_PACKAGE as PACKAGE, HOST_APP as HOST  # noqa: E402
 LABELS = {'纸页笔记', 'Native Engine Fixture'}
 
 

@@ -20,16 +20,10 @@ from e1_call_kernel import E1CallKernel, NATIVE_TYPES, primitive, validate_call_
 from evidence_ledger import EvidenceLedger, OFFSET_SPEC
 
 
-NATIVE_EVENTS = {"native-enter", "native-leave", "observer-ready", "observer-status"}
-TRACE_EVENTS = {
-    "scoped-trace-armed",
-    "scoped-trace-enter",
-    "scoped-trace-stopped",
-    "scoped-trace-return",
-    "scoped-trace-cleaned",
-    "scoped-trace-attributed",
-}
-TERMINAL = {"completed", "stopped", "failed", "invalidated", "detached"}
+# audit ③: shared protocol sets — single source in protocol.py (was copy-pasted).
+from protocol import (  # noqa: E402
+    NATIVE_EVENTS, TERMINAL_TASK_STATES as TERMINAL, TRACE_EVENTS,
+)
 MAX_EVENTS = 512
 
 
@@ -45,10 +39,8 @@ class ScopeUnsupportedError(E5Error):
     kind = "SCOPE_UNSUPPORTED"
 
 
-def _bounded_string(value: Any, name: str, maximum: int = 256) -> str:
-    if not isinstance(value, str) or not value or len(value) > maximum:
-        raise ValueError(f"{name} must be a bounded non-empty string")
-    return value
+# audit ③: shared bounded-string skeleton (single source in common_validate.py).
+from common_validate import bounded_string as _bounded_string  # noqa: E402
 
 
 def _bounded_int(name: str, value: Any, low: int, high: int) -> int:
