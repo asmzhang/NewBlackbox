@@ -1,135 +1,101 @@
-# 全景与优先级
+# 全景与交接（2026-11-28 定格）
 
-本轮阶段：P17（2026-11-25）。目标是脱离 unidbg，在 Android 真机上运行目标 SO，
-以一个 Android 宿主提供核心能力，手机独立操作、PC 可接管同一会话。
-NewBlackbox 提供应用环境；Gum/GumJS/QuickJS 提供统一插桩引擎。
+本轮阶段：F1 证据完整性与可重放（2026-11-28 收尾）。
+项目定位：真机全栈可编程动态分析工作台——保留 unidbg 的直接调用/Hook/Trace 原语，
+把执行环境换成真实 Android/ART 进程，覆盖 Java↔ART↔native↔SO↔运行时事件完整链。
+接口形态为 CLI/JSON/Markdown/RPC（unidbg 风格），不做正式 UI；样本/SO/APK/报告正文/内存
+dump 不出本机。
 
-## 项目形态
-
-P12 已完成最小手机 Java 观察与标准 Frida 接管闭环；P13 补齐异步调用与资源寿命验收，
-并把 Native 异步调用接入驻留核心。P14 将 Native 观察加入同一核心及手机页面，
-支持与 Java 观察同时存在。详见 P12_HANDOVER.md、P13_ASYNC_CALLS.md 和 P14_NATIVE_OBSERVER.md。
-P15 已将原有限定 Trace 接入同一驻留核心与手机页，完整结果经 task.trace 分页读取；见 P15_RESIDENT_TRACE.md。
-P16 根据用户明确方向，默认入口改为直接编辑/导入 Frida JS、加载/卸载和日志；Java/Native 调用、Hook、Trace 写在同一份 JS 中。
-旧表单收进“观察预设”保留兼容，不继续扩展专用调用表单；见 P16_JS_WORKSPACE.md。
-P17 收敛了重复 SO 状态、日志副本与手机日志缓存，旧 Java 服务按需加载；见 P17_CODE_CLEANUP.md。
-其它已验证能力仍逐项迁入驻留核心，原 PC 会话入口保留为迁移与回归基线。
+## 仓库与形态
 
 ```text
-NewBlackbox：JS 编辑/导入/加载/日志     可选 PC：官方 Frida Python / CLI
-           ↓ Bcore Binder                ↓ 标准 Gadget / resident-client.js
-          目标进程内 ResidentRuntime：任务、调用、对象、操作权
-           ├─ 用户 Frida JS：Java / Native 调用、Hook、Trace、日志
-           ├─ 原观察/Trace 预设与 Java 服务（兼容/回归）
-           ├─ Java / Native 异步调用、状态与资源寿命
-           └─ 同一个 libengine_instrumentation.so
-                └─ Gum/GumJS/QuickJS、Java Bridge、Interceptor、Stalker
-
-NewBlackbox / Bcore 提供真实应用环境、进程、组件和 ClassLoader
-原 TargetSession / JSON-RPC 保留为回归与原能力兼容入口
+NewBlackbox（主项目，github.com/asmzhang/NewBlackbox，分支 asmzhang == origin/main）
+  ├─ 引擎宿主 App（Bcore/NewBlackbox）+ engine-core 库 + engine-fixture 验证目标
+  ├─ native-instrumentation：libengine_instrumentation.so（bridge.c/standard-gadget.c + P18 owner）
+  ├─ tools/：nb.py 统一 CLI、E0–E12 各阶段内核与验收、evidence_integrity.py
+  ├─ docs/：44 篇阶段文档（P9–P17、P18、E0–E12、F0、F1、DEPENDENCIES、PANORAMA、HANDOVER）
+  └─ deps.lock：frida-c 提交/源 hash/offset_spec/生成物/导出符号 的锁定契约
+frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
+  └─ 自包含：vendored deps（含改过的 frida-java-bridge android.js）随仓库走，clone 即可构建
 ```
 
-engine-core 是库，Native 引擎是共享库；它们已经内置于宿主。
-engine-fixture 是开发验证目标。当前没有为每种 Hook 或 Trace 新建一个 App。
+两仓库必须保持并列目录（NewBlackbox 旁放 frida-c），deps.lock 以 `../frida-c` 相对路径引用。
 
-## 能力全景
+## 阶段总览（全部已验收、已提交、已推送）
 
-“引擎能做”“项目已封装”“真机已验证”分开记录。
+| 阶段 | 内容 | 提交 | 验收 |
+|---|---|---|---|
+| P9–P17 | 驻留引擎闭环：统一任务/Java 调用/异步寿命/驻留观察/Trace/JS 入口/代码收敛 | 含于 0cf61e4 | 各 P 文档 |
+| P18 | Java Bridge 多实例 ART 补丁恢复冲突修复：进程级唯一 owner + 永驻 keeper + 客户端共享表 + 原子 compare-delete | ae706ee4 + 92554433 (frida-c) | 四变体 + 回归全绿 |
+| P1-core | 声明→地址→SO 实例绑定（native_bindings，jniCodeOffset=16/quickCodeOffset=24 固定 API33 arm64） | 含于 0cf61e4 | 17/17 |
+| P2-core-a/b | before_create_application 模块观察 + 真实 JNI RegisterNatives 捕获（JNIEnv vtable 槽 215） | 含于 0cf61e4 | 9/9 |
+| E0 | 证据账本（observed/inferred/unknown 语义，不升级伪造） | 含于 0cf61e4 | 随各阶段 |
+| E1 | 可编程主动调用内核（类型化 Java/native 调用、批量、预算） | 7cbea32 | 16/16 |
+| E2 | 调用关联有界 trace（call_id 编排、限额、截断如实记录） | — | 24/24 |
+| E3 | 多源调用作用域（java.observe+native.observe+native.trace 同 scope） | — | 24/24 |
+| E4 | 目标泛化适配（libc getpid/abs 第二目标，strlen 显式拒绝） | e9ad5ee | 18/18 |
+| E5 | trace/scope 泛化（libc.so getpid scope，abs IFUNC 限制如实记录） | 0cf68da | 32/32 |
+| E6 | 统一可编程分析会话（AnalysisSpec 单入口） | 7cbea32 | 27/27 |
+| E7 | 可复现分析 campaign（canonical plan_hash） | 5ef94b7 | 29/29 |
+| E8 | 内核固化（KERNEL_VERSION/SCHEMA_VERSION/统一失败语义/report_index/facade） | 0eda893 | 19/19 |
+| E9 | 泛化矩阵（多目标×多能力×边界与拒绝路径） | a8e6e1c | 35/35 |
+| E10 | 受控执行边界（协作取消/预算/资源释放/隔离；硬取消等显式 UNSUPPORTED） | c915284 | 29/29 |
+| E11 | 批量分析原语（批量调用/trace/语义标注/只读 dump 能力探测不落字节） | 4ca07b3 | 37/37 |
+| E12 | 本地工作台（build_index/query/navigate/仅元数据 export，473 份报告索引） | 7fcdffc | 47/47 |
+| 依赖治理 | 生成物单源自动再生（generate-runtime.py/CMake DEPENDS）+ deps.lock + nb doctor | ddf8960 + 92554433 | doctor 12/12 + 毒化重生成证明 |
+| F0 | 稳定引擎表面：nb.py doctor/capabilities/bind/call/scope/campaign/query/export | a757aad | 33/33 |
+| F1 | 证据完整性与可重放：digest/verify/index/replay（sidecar、篡改检测、plan_hash 对账） | 7e1716b | 32/32 |
 
-| 范围 | 已有与已验证 | 仍需补齐 |
-|---|---|---|
-| 应用运行底座 | NewBlackbox 中启动原 APK；小米 Android 13/ARM64 已验证 | 多版本、更多目标及长期稳定性 |
-| 原生执行 | 真机 CPU/Bionic/ART；原生 PID 与目标进程一致 | 通用纯 SO 工作进程和环境模板 |
-| SO 加载与实例 | 已加载实例枚举、NOLOAD 绑定、实际基址/导出、同路径多实例隔离 | 无导出函数的受控偏移入口、更多加载边界 |
-| 原生 ABI 调用 | 明确类型的整数/浮点/字符串/受限指针；异步提交、队列/进程上限、取消与实际 SO 引用寿命已验收 | 复杂结构/可变参数、通用对象参数、崩溃隔离 |
-| Java/JNI 环境 | 实际 loader 身份、分页声明、静态/实例/构造调用；对象/数组/异常；独立线程、异步取消与断开寿命已验收 | JNI 注册地址关联、主线程等调用策略、故障恢复 |
-| Java Hook | 原始脚本的替换已验证；通用托管观察首版已实现 | 类型化修改配置、动态类加载后的关联 |
-| Native Hook | Interceptor 原始脚本替换已验证；按实际实例的观察已接入驻留核心、手机与标准 PC；在途停止与 SO 引用释放已验证 | 手机参数/返回值修改、受控偏移入口和跨 Java/JNI 关联 |
-| JNI 注册关联 | 真实 ART 执行；已验证 registered native 主动调用与 JNI→Java 回调；native 声明及描述符已索引 | RegisterNatives、静态 JNI、Java 方法到地址的统一关联 |
-| Trace | 单次调用、单线程、实际映射、有界基本块记录；已接入手机/标准 PC 驻留任务及分页结果 | 指令、调用链、访存、跨线程及动态生成代码覆盖 |
-| 范围控制 | 识别外部 PLT；目标示例的执行期范围外块已降为 0 | 4 个匿名边界事件的唯一归因，非标准 PLT 适配 |
-| 内存/寄存器 | Gum 原始脚本具备底层访问手段 | 项目级检查、快照/编辑接口与完整验收；尚无统一调试器 |
-| 线程/执行控制 | 有应用线程自然调用证据、冻结状态识别和观察任务停止 | 真正的暂停/恢复、单步、断点、硬件观察点和硬取消 |
-| 事件/资源 | 有界队列、Unicode/二进制、会话/上下文失效、脚本卸载 | 持久化、导出/重放协议、更多异常恢复 |
-| 启动接入 | Application 创建前安装观察；JNI_OnLoad/业务自然调用已捕获 | 更早的壳/构造器边界和通用启动计划 |
-| 手机/PC 操作入口 | 手机直接编辑/导入 JS，加载/卸载，按脚本日志；标准 Frida 读取/接管，断开保留原脚本 | 脚本管理和调试便利性、更多设备兼容 |
-| 特权后端 | 尚未实现 | 受权限约束的原生调试后端、内核、EL2 独立研究 |
+全量回归定格：P17 九组 512/512 + P18 四变体 + P1-core 17 + E1–E12 全绿（汇总脚本
+`work/verify_f1_reg.py` → `TOTAL 512 ALLPASS True`）。
 
-当前验证范围主要是小米 Android 13、ARM64、4 KiB 页。
-32 位、16 KiB 页、其它系统组合和任意目标兼容尚未完成。
+## 统一入口
+
+```powershell
+python tools\nb.py doctor          # 依赖契约校验（12 检查）
+python tools\nb.py capabilities    # 能力与边界声明
+python tools\nb.py bind            # P2-core-b 观察到的 RegisterNatives→绑定
+python tools\nb.py call            # E1 类型化调用验收摘要
+python tools\nb.py scope           # E5 泛化 scope 摘要
+python tools\nb.py campaign        # E7 campaign 摘要（plan_hash）
+python tools\nb.py query --stage E11
+python tools\nb.py export --report e12-export-e11.json   # 仅元数据
+python tools\evidence_integrity.py digest/verify/index/replay
+```
+
+## 能力边界（如实记录）
+
+- 已验证设备范围：小米 Android 13、ARM64、4 KiB 页（offset_spec `api33-arm64:jni16/quick24`）。
+- P18 之后多脚本 Java Hook 共存/卸载顺序不再互踩；同方法多链 last-set-wins，hook 移除受限（共享表
+  死条目可容忍，无机器码回写）。
+- 不支持且显式拒绝：硬取消、信号隔离、内存回滚、dump 字节外发（E10/E11 验收覆盖）。
+- loader identity unknown 时 join 强度保持 partial，不升级为完整链。
+- F 系列未做：F2 只读内存内省（P1）、F3 启动期覆盖扩展（P2）、F4 跨进程/IPC 观察（P3）；
+  E13 正式 UI 继续后置（仅用户明确要求时启动）。
 
 ## 如何对齐 unidbg 的功能意图
 
-本项目使用真实 Android 进程，不采用 unidbg 的模拟执行模型。
-对应的功能目标仍应逐项有入口和验收：
+本项目使用真实 Android 进程，不采用 unidbg 的模拟执行模型。对应的功能目标逐项有入口和验收：
 
 | unidbg 常用功能意图 | 本项目对应方向 |
 |---|---|
-| 加载 ELF、解析符号、调用函数 | 实际 linker 环境、具体实例、明确 ABI |
-| VM/JNI、Java 对象和方法调用 | 真实 ART/ClassLoader + 受管理的对象句柄/Java/JNI 调用 |
-| 内存映射、分配、读写 | 真实地址空间 + 权限/寿命检查与受管理缓冲区 |
-| Hook Java/Native 函数 | 同一 Gum/Java Bridge/Interceptor，统一任务入口 |
-| 指令、调用、访存 Trace | Stalker 分级扩展，先保证范围、限额和恢复 |
-| 寄存器、断点、执行控制 | 独立调试后端与能力协商，和应用插桩接口对齐 |
-| 文件、系统调用和环境补齐 | 原系统能力与容器环境配置；按缺失接口补齐 |
-| 快照、可重复执行 | 进程/数据重置与记录；确定性重放尚未实现 |
+| 加载 ELF、解析符号、调用函数 | 实际 linker 环境、具体实例、明确 ABI（E1/E4） |
+| VM/JNI、Java 对象和方法调用 | 真实 ART/ClassLoader + 受管理对象句柄（E1） |
+| Hook Java/Native 函数 | 同一 Gum/Java Bridge/Interceptor + P18 owner（多脚本共存） |
+| 指令、调用、访存 Trace | Stalker 有界范围 + call_id 关联（E2/E3/E5） |
+| 快照、可重复执行 | plan_hash + 证据 digest/verify/replay（E7/F1） |
+| 寄存器、断点、执行控制 | 协作取消/边界隔离已验收；硬取消/断点属显式 UNSUPPORTED（E10） |
 
-真实系统运行可以解决一部分模拟环境缺失，但不会自动补出 PC 主动调用接口、
-对象管理、断点控制或完整记录能力。
+## 换机交接
 
-## 调整后的优先级
+见 HANDOVER.md：git 已全部推送（两仓库工作区干净），新机按清单重建 venv/SDK/设备环境后
+用 `python tools\nb.py doctor` 验证依赖契约即可恢复全部能力。
 
-按“核心先可用”推进。手机启动→PC 接管→断开→手机继续/停止的最小闭环已通过；完整 GUI 后移。
+## 后续优先级
 
 | 优先级 | 工作 | 完成条件 |
 |---|---|---|
-| P0：最小统一闭环 | 共用连接；Java/Native/Trace/脚本任务；事件分流；停止、卸载与实例寿命 | 同一目标并行使用，停止其中一个不破坏其它任务，关闭后恢复 |
-| 已完成：P1 首段 | 分页方法/JNI 声明、对象/数组/字符串/引用/异常与显式 Java/JNI 调用 | 自有 fixture 和标准库主动调用验收；用户 APK 只读元数据检查通过 |
-| 已完成：P1 调用执行验收 | P13 复用 P11 线程池；阻塞响应、排队取消、协作中断、对象与 SO 寿命、断开和上限验收通过 | 运行中取消如实记录；实际返回才释放；驻留重连可取原结果 |
-| 已完成：P1 驻留 Native 观察 | P14 复用现有脚本、实际实例绑定与队列；与 Java 观察同时运行 | 手机启动→标准 PC 接管→断开继续→手机停止；在途回调完成后才卸载/释放 |
-| 已完成：P1 驻留限定 Trace | P15 复用 Stalker 范围、限额、原生接收器和任务引用；结果分页 | 同一手机/PC 任务；返回/块数/时间/手动/入口前取消；在途停止与真实脚本卸载 |
-| 已完成：P1 直接 JS 入口 | P16 默认 JS 编辑/导入，脚本持有于目标；已有 GumJS 直接执行 | Java/Native/Hook/Stalker、标准消息、日志、断开保留及手机卸载 |
-| 已完成：代码收敛 | P17 将 SO 引用与脚本日志各自保存在所属任务，旧 Java 服务按需加载 | 直接 JS 与兼容 API、Trace 样本和资源释放回归；手机刷新读取保留日志 |
-| 下一 P1：脚本入口稳定与兼容 | 延续直接 JS，完善诊断与现有引擎兼容边界；不再扩展专用调用表单 | 固定设备/版本可复现；Java Bridge 多实例问题保持明确边界 |
-| 后续 P1：JNI 关联 | RegisterNatives 捕获、静态 JNI、声明→地址→具体 SO 实例 | 真实映射证据、动态注册/卸载/重注册寿命与自然调用验证 |
-| P2：纯 SO 与加载覆盖 | 宿主内独立分析工作进程、依赖/资源/ClassLoader 配置、偏移入口、更早启动边界 | 可复用配置运行一个 SO，并明确环境缺项 |
-| P3：Trace/调试深度 | 调用链/指令/访存、寄存器、断点与线程状态 | 范围、开销、停止和原执行结果同时验收 |
-| P4：图形工作台 | 模块/类/任务/事件关联视图，复用现有 API | 同一入口操作核心能力，无需再编写样本专用脚本 |
-| 独立能力轨 | 更高权限调试、内核、EL2 | 单独明确设备/权限/部署前提，不阻塞应用层核心 |
-
-兼容、异常清理、资源泄漏与回归贯穿每一步。V8/依赖裁剪在能力与稳定性明确后进行。
-
-## P0 的边界
-
-会话只表示一次“设备 + 目标进程 + 上下文”的连接；任务只表示这次连接中启动的一个功能。
-这层代码负责当前已经存在的共享资源问题：多个脚本共享事件队列，多个任务共享 SO pin。
-它没有数据库、账户、云服务或通用调度平台。
-
-首版已经同时实现 TargetSession 和 engine_console.py。其设计目的，是立即从一个入口使用已有核心，
-不是在一个大框架完成后才开始提供操作功能。
-
-仍保留的边界：
-
-- 原同步 Native RPC 仍保留；异步 Java/Native 的阻塞、取消、断开和引用寿命已在 P13 验收；硬取消与 native 崩溃隔离未完成。
-- 原始脚本的自由度高，托管预设只观察；完整图形调试器尚未完成。
-- 进程所有的启动观察与连接所有的普通任务寿命不同，普通断开不会隐式终止启动观察。
-
-本轮统一任务联动测试暴露并修复了共享 GumJS 线程的 JVM 附着寿命问题：
-引擎在真正的脚本调度线程上持有进程级 daemon 附着，任务卸载不再解除它。
-P9 使用 runtime_revision=2；统一任务入口拒绝在旧宿主上运行。
-构建、统一任务、命令行与回归结果见本轮验收记录。
-
-P10 沿用 P9 宿主与同一协议，通过 Java Bridge/ART 反射加入方法索引、主动调用和受管理引用。
-没有新增 Android 工具 App。调用仍在目标进程内；独立线程只能缓解阻塞，不能隔离整个进程的 native 崩溃。
-纯 SO 工作进程的崩溃隔离与目标进程对象调用需要分别验证。
-使用说明见 JAVA_CALLS.md，真机结果见 P10_ACCEPTANCE.md。
-
-P12 的驻留任务由目标进程持有，PC 断连不再默认销毁它；原连接脚本仍保持自己的寿命。
-标准接入与 JNI 适配共用一个共享库和一套 GumJS，不并排加载两个 Gadget/Gum 运行时。
-手机当前范围是 User 0 主进程，每类型一个 Java/Native 观察任务，未声称全功能手机分析器已完成。
-
-P13 仍使用同一执行器和标准接入。进程未结束调用上限为 16，脱离旧连接但未返回的函数仍计数；
-PC 断开不取消驻留调用。P16 默认直接 JS，原生 Frida API 完成调用与插桩；旧观察预设保留。
-驻留观察默认 60 秒、最长 5 分钟。停止只停止采集；无法取消函数体，持续不归零的调用可使任务保持 stopping。
-用户 JS 不自动到期，须显式卸载；当前一次一份用户 JS，并与 Java 观察预设互斥。
-这是对真机已复现的 Java Bridge 多实例 ART 补丁恢复冲突的保守限制，不代表任意脚本完全隔离。
+| F2（下一） | 只读内存内省：能力探测 + 只读读取边界，不落 dump 字节 | capabilities + 只读验收，回归全绿 |
+| F3 | 启动期覆盖扩展（更早边界/壳阶段观察） | 新边界证据 + 回归全绿 |
+| F4 | 跨进程/IPC 观察 | 同上 |
+| E13 | 正式 UI | 仅用户明确要求时启动 |

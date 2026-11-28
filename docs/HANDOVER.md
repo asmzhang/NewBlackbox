@@ -1,0 +1,62 @@
+# 换机交接清单（2026-11-28 定格）
+
+## 1. Git 状态（已收尾）
+
+| 仓库 | 本地分支 | 远端同步 | HEAD |
+|---|---|---|---|
+| NewBlackbox | `asmzhang` | origin/main 0/0、origin/asmzhang 0/0（13 提交已推） | `7e1716b` |
+| frida-c | `main` | origin/main 0/0（2 提交已推） | `92554433` |
+
+- 两仓库工作区干净；仅剩 `+p+` 空垃圾目录（未跟踪，无影响）。
+- NewBlackbox 远端有旧 tag `main`（c170aed），推送需全限定 refspec
+  `git push origin asmzhang:refs/heads/main`；新机遇同名歧义同理。
+- frida-c 自包含：vendored deps（55,277 文件，含改过的
+  `deps/npm-gumjs-runtime/node_modules/frida-java-bridge/lib/android.js`）随 git 走。
+
+## 2. 新机克隆（保持并列目录）
+
+deps.lock 以 `../frida-c` 相对路径引用，两仓库必须在同一父目录下：
+
+```powershell
+mkdir D:\work\test; cd D:\work\test
+git clone https://github.com/asmzhang/NewBlackbox.git
+git clone https://github.com/asmzhang/frida-c.git
+```
+
+## 3. Git 之外需重建的部分
+
+| 项 | 旧机位置 | 新机做法 |
+|---|---|---|
+| Android SDK/NDK | D:\platform\Android\Sdk（NDK 25.2.9519653、cmake 3.31.6、platform-tools/adb） | 安装后改 NewBlackbox\local.properties 的 `sdk.dir`，或构建命令传 `-SdkRoot` |
+| Python 验证 venv | frida-c\build-verify-client（未跟踪） | `python -m venv build-verify-client` 后安装 `frida==16.7.19`（与设备端 GUM_FRIDA_VERSION 对齐） |
+| 构建产物 | artifacts/（1.4GB 证据）、build-*、runtime-priv、gumquickscript-java.h | 全部可由构建再生；依赖治理后生成物单源自动再生，禁止手改 |
+| 设备环境 | Redmi marble，Android 13 arm64，序列号 3e6f1443；宿主+fixture APK | gradle assembleDebug 重装；`tools\fixture_control.py` 起目标 |
+| 验收证据 | artifacts/*.json（878 份） | 可选拷贝以保留历史证据；不拷则按 §4 重跑生成 |
+
+## 4. 新机验证三步
+
+```powershell
+# 1) 依赖契约：deps.lock 的 frida-c 提交/android.js sha256/导出符号/生成物新鲜度
+python tools\nb.py doctor
+
+# 2) 构建（需进程级 Bypass；输出 artifacts/instrumentation-jni/arm64-v8a/libengine_instrumentation.so）
+powershell -Command "Set-ExecutionPolicy -Scope Process Bypass -Force; D:\work\test\NewBlackbox\tools\build.ps1 -Instrumentation -StandardGadget -Probe -Control -Target engine -SdkRoot <SDK路径>"
+
+# 3) 回归基线：P18 四变体 + E 阶段验收 + P17 九组（隔离 venv 跑，协议组需 start_fixture 元组解包取 pid）
+```
+
+锁定基线（deps.lock）：frida-c commit `92554433343348117dd62477a1cddf2e4301eac0`、
+android.js sha256 `22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD`、
+offset_spec `api33-arm64:jni16/quick24`。
+
+## 5. 已知坑位（防重复踩）
+
+- `start_fixture(serial)` 返回元组 `(pid, runtime)`，不是 dict。
+- `p18_control.py` 的变体是位置参数，不是 `--variant`。
+- P17 各 check 脚本：功能组要 `--serial`，本地组（E12/F0/F1）不要 `--serial`。
+- PowerShell `$PID` 只读，取 fixture pid 用 `$fixturePid` 变量。
+- 无签名 .ps1/后台 pwsh 作业需内联 `Set-ExecutionPolicy -Scope Process Bypass`。
+- `*> $null` 会保留 `$LASTEXITCODE`；`2>&1` 在 `$ErrorActionPreference='Stop'` 下可能把 stderr 变异常。
+- 并行跑设备回归会互相干扰（UIAutomation/fixture 状态争用），一律顺序执行。
+- 构建陷阱已根治：generate-runtime.py 每次镜像 vendored node_modules + CMake DEPENDS 含 deps JS；
+  但仍不要手改 runtime-priv/gumquickscript-java.h（生成物）。
