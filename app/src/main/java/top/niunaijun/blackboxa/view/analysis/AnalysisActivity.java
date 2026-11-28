@@ -60,7 +60,13 @@ public final class AnalysisActivity extends Activity {
         getWindow().setStatusBarColor(0xfff7f5ef); getWindow().setNavigationBarColor(0xfff7f5ef);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        LinearLayout page = column(); page.setPadding(dp(20),dp(18),dp(20),dp(14)); page.setBackgroundColor(0xfff7f5ef); setContentView(page);
+        LinearLayout page = column(); page.setPadding(dp(20),dp(18),dp(20),dp(14)); page.setBackgroundColor(0xfff7f5ef);
+        // The page is taller than a short screen (the observation form alone needs
+        // ~1000px), and with SOFT_INPUT_ADJUST_RESIZE a raised IME shrinks the window
+        // further, clipping every widget below the focused editor out of reach. Wrap it
+        // in a ScrollView so those controls stay scrollable on any display.
+        ScrollView scroller = new ScrollView(this); scroller.setFillViewport(true); scroller.setBackgroundColor(0xfff7f5ef);
+        scroller.addView(page, new ScrollView.LayoutParams(-1, -2)); setContentView(scroller);
         rootPage=page; page.setFocusableInTouchMode(true);
         LinearLayout header = row(); header.addView(text("分析会话",26,INK,true),new LinearLayout.LayoutParams(0,-2,1));
         Button back=button("返回",false); back.setOnClickListener(v -> finish()); header.addView(back); page.addView(header); gap(page,10);

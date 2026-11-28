@@ -108,9 +108,25 @@ function nearestSymbolAt(moduleName, value) {
   }
   return best;
 }
+let artMethodOffsets = null;
+function resolveArtMethodOffsets(artMethod) {
+  // ArtMethod gained its pointer-sized fields at different offsets across ART
+  // releases: API <= 30 carries dex_code_item_offset_ + dex_method_index_
+  // (ptr fields at 24/32), API >= 31 packs them into three 32-bit words
+  // (ptr fields at 16/24). Probe instead of pinning one layout: the correct
+  // pair is the one where both the jni code and the quick entry resolve into
+  // a loaded module, while the wrong pair reads a small integer (the dex
+  // method index) that belongs to no module.
+  if (artMethodOffsets !== null) return artMethodOffsets;
+  for (const candidate of [{ jni: 16, quick: 24 }, { jni: 24, quick: 32 }]) {
+    const jniModule = moduleAt(artMethod.add(candidate.jni).readPointer());
+    const quickModule = moduleAt(artMethod.add(candidate.quick).readPointer());
+    if (jniModule !== null && quickModule !== null) { artMethodOffsets = candidate; return candidate; }
+  }
+  artMethodOffsets = { jni: 16, quick: 24 };
+  return artMethodOffsets;
+}
 function nativeBinding(p) {
-  // P1-core is pinned to the validated API-33 arm64 layout: ArtMethod+16 = jniCode, +24 = quickCode.
-  const jniCodeOffset = 16, quickCodeOffset = 24;
   if (!Array.isArray(p.argument_types) || p.argument_types.length > 32 ||
       !p.argument_types.every(t => typeof t === 'string')) fail('INVALID_PARAMS', 'explicit argument_types required');
   text(p.method, 'method'); text(p.return_type, 'return_type');
@@ -136,6 +152,8 @@ function nativeBinding(p) {
   }
   if (overload === null) fail('SIGNATURE_NOT_FOUND', 'Frida overload does not match the requested signature');
   const artMethod = ptr(overload.handle);
+  const jniCodeOffset = resolveArtMethodOffsets(artMethod).jni;
+  const quickCodeOffset = artMethodOffsets.quick;
   const jniCode = artMethod.add(jniCodeOffset).readPointer();
   const quickCode = artMethod.add(quickCodeOffset).readPointer();
   const soInstance = moduleAt(jniCode);
@@ -156,6 +174,7 @@ function nativeBinding(p) {
   }
   return { declaration: Object.assign({ loader_id: loaderId(loader), loader: loader === null ? null : String(loader) }, rows[0].info),
     art_method: artMethod.toString(), jni_code: jniCode.toString(), jni_code_offset: jniCodeOffset,
+    quick_code_offset: quickCodeOffset,
     native_address_state: state, so_instance: soInstance, source: source, source_confidence: sourceConfidence,
     symbol_name: symbolName, nearest_symbol: nearest,
     quick_code: { address: quickCode.toString(), module: quickModule,

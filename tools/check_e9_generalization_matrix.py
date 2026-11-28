@@ -89,11 +89,14 @@ def make_matrix(pid: int, fixture_instance_id: str, libc_instance_id: str) -> di
                 },
             },
             {
-                "id": "libc-strlen-rejection",
+                "id": "libc-unknown-symbol-rejection",
                 "kind": "symbol_rejection",
                 "module_name": "libc.so",
                 "instance_id": libc_instance_id,
-                "symbol": "strlen",
+                # A name that cannot exist anywhere: bionic does export strlen on
+                # API 29, so a real function name would make this row depend on
+                # the device's symbol table instead of on the rejection contract.
+                "symbol": "strlen_not_a_real_libc_export",
                 "return_type": "i32",
                 "arguments": [],
                 "path_fragment": "/apex/com.android.runtime/lib64/bionic/libc.so",
@@ -182,7 +185,7 @@ def verify(serial: str, pid: int) -> dict:
         check("trace_partial_unknown_loader",
               rows["libc-getpid-scope"]["evidence"]["completeness"] == "partial")
         check("trace_sources_present", set(rows["libc-getpid-scope"]["evidence"]["sources"]) >= {"native", "trace"})
-        check("symbol_rejection_recorded", rows["libc-strlen-rejection"]["classification"] == "rejected")
+        check("symbol_rejection_recorded", rows["libc-unknown-symbol-rejection"]["classification"] == "rejected")
 
         records = kernel.ledger.records
         event_types = [record["event_type"] for record in records]

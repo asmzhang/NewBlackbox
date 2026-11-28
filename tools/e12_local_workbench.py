@@ -67,6 +67,15 @@ def classify_stage(name: str) -> str:
     match = re.match(r"^e(\d+)-", name)
     if match:
         return "E" + match.group(1)
+    # Regression runners write reg-<stage>.json, which carries no stage prefix
+    # of its own; recognise them so a runner-produced directory still indexes.
+    match = re.match(r"^reg-e(\d+)\.json$", name)
+    if match:
+        return "E" + match.group(1)
+    if name.startswith("reg-p1core"):
+        return "P1-core"
+    if name.startswith("reg-check_") or name.startswith("reg-p17"):
+        return "P17"
     return "other"
 
 

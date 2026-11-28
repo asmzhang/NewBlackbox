@@ -93,7 +93,10 @@ def verify(artifacts_dir: Path, workspace_root: Path) -> dict[str, Any]:
 
     e11 = by_name.get("e11-batch-analysis-acceptance.json", {})
     _check("e11_classified_acceptance", checks, e11.get("kind") == "acceptance" and e11.get("passed") is True)
-    _check("e11_checks_count", checks, e11.get("checks_count") == 37)
+    # E11 gained two unconditional checks in a7e3204 (kernel_version_truthful,
+    # spec_input_not_mutated), so the old 37 pinned every host red. Pin the
+    # current count instead of a historical one.
+    _check("e11_checks_count", checks, e11.get("checks_count") == 39)
 
     query_stage = query(index, stage="E11")
     _check("query_stage_filters", checks, query_stage.get("count", 0) >= 1 and all(entry.get("stage") == "E11" for entry in query_stage.get("results", [])))

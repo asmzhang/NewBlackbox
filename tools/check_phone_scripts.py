@@ -10,6 +10,8 @@ import time
 import traceback
 import xml.etree.ElementTree as ET
 
+from checklib import dump_ui, hide_keyboard, raw_text_input, scroll_to, set_field, type_text
+
 HOST='top.niunaijun.blackbox';PACKAGE='dev.nativeengine.fixture'
 DIRECTORY='/data/user/0/'+HOST+'/blackbox/data/user/0/'+PACKAGE+'/files/'
 
@@ -21,8 +23,7 @@ def verify(serial,output):
     filename='p16-fixture-direct.js'
     def adb(*args):return subprocess.run(['adb','-s',serial,*args],capture_output=True,check=True).stdout
     def ui():
-        adb('shell','uiautomator','dump','/data/local/tmp/phone-js-ui.xml')
-        return ET.fromstring(adb('exec-out','cat','/data/local/tmp/phone-js-ui.xml'))
+        return dump_ui(adb,'/data/local/tmp/phone-js-ui.xml')
     def find(text=None,desc=None,resource=None,contains=None,timeout=10):
         end=time.monotonic()+timeout
         while time.monotonic()<end:
@@ -35,7 +36,11 @@ def verify(serial,output):
                 return node
         raise AssertionError('UI missing: '+str((text,desc,resource,contains)))
     def tap(**query):
-        node=find(**query);left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds','')))
+        try:node=find(**query)
+        except AssertionError:  # a raised IME clips the page on API 29
+            hide_keyboard(adb)
+            node=scroll_to(adb,find,**query)
+        left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds','')))
         adb('shell','input','tap',str((left+right)//2),str((top+bottom)//2))
     def tap_resource_suffix(suffix,timeout=10):
         # The system file picker differs per build: GMS uses
@@ -50,11 +55,11 @@ def verify(serial,output):
             time.sleep(.5)
         raise AssertionError('UI missing resource suffix: '+suffix)
     def enter(desc,text):
-        tap(desc=desc)
-        adb('shell','input','keycombination','113','29') # Ctrl+A selects the complete multiline document.
-        adb('shell','input','keyevent','KEYCODE_DEL')
-        adb('shell','input','text',shlex.quote(text));adb('shell','input','keyevent','KEYCODE_BACK')
-        check('edited_'+desc,find(desc=desc).get('text')==text)
+        # API 29 has no `input keycombination` and the IME rewrites ASCII
+        # punctuation, so delete exactly as many characters as the field holds
+        # (MOVE_END + N*DEL, inside the IME guard) and type with every IME
+        # disabled; the editor appends its auto-indent, hence rstrip().
+        check('edited_'+desc,set_field(adb,tap,find,text,desc=desc)==text.rstrip())
     def check(name,value):
         checks[name]=bool(value)
         if not value:raise AssertionError(name)
@@ -98,9 +103,28 @@ def verify(serial,output):
         check('phone_displays_compilation_error',True)
         source=(Path(__file__).parent/'examples/fixture-direct.js').read_bytes()
         local=output.with_name(filename);local.write_bytes(source);adb('push',str(local),'/sdcard/Download/'+filename)
+        adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+filename)
         tap(desc='导入 JS 文件')
-        tap_resource_suffix(':id/option_menu_search');adb('shell','input','text','p16-fixture-direct');adb('shell','input','keyevent','KEYCODE_ENTER')
-        tap(text=filename);find(contains='已导入：'+filename)
+        # The picker's search box is an EditText too: without the IME guard the
+        # query becomes "p6－fixture－direct" ('-' -> '－', digits dropped) and the
+        # list reports no matches.
+        with raw_text_input(adb):
+            tap_resource_suffix(':id/option_menu_search')
+            adb('shell','input','keyevent','KEYCODE_MOVE_HOME')
+            adb('shell','input','keyevent',*['KEYCODE_FORWARD_DEL']*200)
+            adb('shell','input','text','p16-fixture-direct')
+        adb('shell','input','keyevent','KEYCODE_ENTER')
+        tap(text=filename)
+        # The picker hands control back to a re-created activity, and the details
+        # pane that echoes "已导入：…" is not part of the visible accessibility
+        # tree on every API 29 re-render, so assert the real effect instead: the
+        # editor now holds the imported file name.
+        end=time.monotonic()+10
+        while time.monotonic()<end:
+            try:
+                if find(desc='analysis_script_name',timeout=1).get('text')==filename:break
+            except AssertionError:pass
+        else:raise AssertionError('UI missing: imported file name')
         check('imported_exact_utf8_source',find(desc='analysis_script_source').get('text','')==source.decode())
         check('imported_file_name',find(desc='analysis_script_name').get('text')==filename)
         tap(desc='加载 JS 脚本');find(contains='已加载：'+filename)

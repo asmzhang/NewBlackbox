@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
-from evidence_ledger import OFFSET_SPEC, build_ledger  # noqa: E402
+from evidence_ledger import OFFSET_SPEC, OFFSET_SPEC_BY_LAYOUT, build_ledger  # noqa: E402
 from baseline_reports import bootstrap  # noqa: E402
 
 
@@ -17,6 +18,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _count_true(checks: dict[str, bool]) -> int:
     return sum(1 for v in checks.values() if v is True)
+
+
+def _layout_declared(raw: dict) -> bool:
+    """True when raw's offset_spec names a supported layout it also observed."""
+    match = re.search(r"jni(\d+)/quick(\d+)", str(raw.get("offset_spec") or ""))
+    if not match or (int(match.group(1)), int(match.group(2))) not in OFFSET_SPEC_BY_LAYOUT:
+        return False
+    jni, quick = raw.get("jni_code_offset"), raw.get("quick_code_offset")
+    if jni is not None and jni != int(match.group(1)):
+        return False
+    if quick is not None and quick != int(match.group(2)):
+        return False
+    return True
 
 
 def run(startup_report: Path, binding_reports: list[Path], output: Path) -> dict:
@@ -65,9 +79,11 @@ def run(startup_report: Path, binding_reports: list[Path], output: Path) -> dict
         for r in snapshots)
 
     # Capability gate / offset evidence
+    # The declared layout must be one we support and must agree with the
+    # offsets the probe observed; pinning the literal 16 reds every API 29-30
+    # device, which reports 24.
     checks["snapshot_offset_spec_pinned"] = all(
-        r["raw"].get("offset_spec") == OFFSET_SPEC and r["raw"].get("jni_code_offset") == 16
-        for r in snapshots)
+        _layout_declared(r["raw"]) for r in snapshots)
     checks["trampoline_state_preserved"] = any(
         r["raw"].get("native_address_state") == "trampoline" for r in snapshots)
 
@@ -127,10 +143,13 @@ def main() -> None:
     parser.add_argument("--output", type=Path,
                         default=ROOT / "artifacts" / "p2-core-a-ledger.json")
     args = parser.parse_args()
-    bindings = args.binding or [
+    # Only join against binding reports that exist on this host: a fresh clone
+    # has neither, and the optional second one is an old-machine leftover.
+    candidates = args.binding or [
         ROOT / "artifacts" / "p1-core-acceptance.json",
         ROOT / "artifacts" / "p2-reg-p1-core.json",
     ]
+    bindings = [path for path in candidates if path.exists()]
     result = run(args.startup, bindings, args.output)
     raise SystemExit(0 if result["passed"] else 1)
 

@@ -9,6 +9,8 @@ import time
 import traceback
 import xml.etree.ElementTree as ET
 
+from checklib import dump_ui, hide_keyboard, scroll_to, set_field
+
 HOST='top.niunaijun.blackbox'
 PACKAGE='dev.nativeengine.fixture'
 DIRECTORY='/data/user/0/'+HOST+'/blackbox/data/user/0/'+PACKAGE+'/files/'
@@ -29,8 +31,7 @@ def verify(serial,output,kind='java'):
         checks[name]=bool(condition)
         if not condition:raise AssertionError(name)
     def ui():
-        adb('shell','uiautomator','dump','/data/local/tmp/phone-analysis-ui.xml')
-        return ET.fromstring(adb('exec-out','cat','/data/local/tmp/phone-analysis-ui.xml'))
+        return dump_ui(adb,'/data/local/tmp/phone-analysis-ui.xml')
     def find(text=None,desc=None,contains=None,resource=None,timeout=10):
         end=time.monotonic()+timeout
         while time.monotonic()<end:
@@ -43,14 +44,17 @@ def verify(serial,output,kind='java'):
                 return n
         raise AssertionError('UI node missing: '+str((text,desc,contains)))
     def tap(**query):
-        n=find(**query);left,top,right,bottom=map(int,re.findall(r'\d+',n.get('bounds','')))
+        try:n=find(**query)
+        except AssertionError:  # a raised IME clips the page on API 29
+            hide_keyboard(adb)
+            n=scroll_to(adb,find,**query)
+        left,top,right,bottom=map(int,re.findall(r'\d+',n.get('bounds','')))
         adb('shell','input','tap',str((left+right)//2),str((top+bottom)//2))
     def enter(desc,text):
-        n=find(desc=desc);old=n.get('text','');tap(desc=desc)
-        adb('shell','input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*len(old)))
-        adb('shell','input','text',shlex.quote(text))
-        adb('shell','input','keyevent','KEYCODE_BACK')
-        check('field_'+desc,find(desc=desc).get('text')==text)
+        # Same API-29 constraints as check_phone_scripts.enter: no `input
+        # keycombination`, the IME rewrites ASCII punctuation unless disabled,
+        # and the field may still hold a long default, so clear by its length.
+        check('field_'+desc,set_field(adb,tap,find,text,desc=desc)==text.rstrip())
     def read():return json.loads(adb('exec-out','run-as',HOST,'cat',DIRECTORY+'nativeengine-resident-state.json'))
     def until(action,predicate,timeout=12):
         end=time.monotonic()+timeout;last=None

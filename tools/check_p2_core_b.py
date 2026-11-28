@@ -10,12 +10,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 from evidence_ledger import EvidenceLedger  # noqa: E402
 from baseline_reports import bootstrap  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _module_key(path):
+    """Normalize the app-data symlink spelling before comparing module paths.
+
+    The same file is reported as /data/user/0/<pkg>/... when it is read back
+    from the loader map and as /data/data/<pkg>/... when the fixture opened it
+    through its files dir. The join is about identity (same .so, same offset),
+    not about which of the two equivalent names the observer happened to see.
+    """
+    if not isinstance(path, str):
+        return path
+    return re.sub(r'^/data/user/\d+/', '/data/data/', path)
 
 
 def main() -> None:
@@ -72,7 +86,8 @@ def main() -> None:
         reg_path, reg_offset = reg_index[key]
         bind_path = snap["subject"].get("so_path")
         bind_offset = snap["subject"].get("so_offset")
-        if reg_path == bind_path and reg_offset == bind_offset and reg_offset is not None:
+        if (_module_key(reg_path) == _module_key(bind_path)
+                and reg_offset == bind_offset and reg_offset is not None):
             joined.append({"class": key[0], "method": key[1], "signature": key[2],
                            "so_path": reg_path, "offset": reg_offset})
     checks["register_to_binding_observed_join"] = len(joined) > 0

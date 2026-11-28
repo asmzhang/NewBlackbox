@@ -25,6 +25,18 @@ from typing import Any
 # annotation compares against this constant, so it must never be edited without
 # re-proving the offsets on the target device (see docs/P1_CORE_BINDINGS.md).
 OFFSET_SPEC = "api33-arm64:jni16/quick24"
+# ART moves ArtMethod::data_ and the quick entry between releases. The probe
+# resolves the pair at runtime (tools/scripts/java-service.js), so a snapshot
+# must declare the layout it actually observed instead of the one we expected.
+OFFSET_SPEC_BY_LAYOUT = {
+    (16, 24): "api33-arm64:jni16/quick24",
+    (24, 32): "api29-arm64:jni24/quick32",
+}
+
+
+def offset_spec_for(jni_code_offset, quick_code_offset):
+    """Name the observed ArtMethod layout; fall back to the documented default."""
+    return OFFSET_SPEC_BY_LAYOUT.get((jni_code_offset, quick_code_offset), OFFSET_SPEC)
 ALLOWED_LEVELS = {"observed", "inferred", "unknown"}
 
 
@@ -195,7 +207,8 @@ class EvidenceLedger:
                     "native_address_state": binding.get("native_address_state"),
                     "so_instance": so,
                     "quick_code": binding.get("quick_code"),
-                    "offset_spec": OFFSET_SPEC,
+                    "offset_spec": offset_spec_for(
+                        binding.get("jni_code_offset"), binding.get("quick_code_offset")),
                     "initialization_requested": binding.get("initialization_requested"),
                 },
             )

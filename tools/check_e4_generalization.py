@@ -96,18 +96,21 @@ def verify(serial: str, pid: int) -> dict:
                                 "value": abs_evidence["call_result"]["value"]}
         check("libc_abs_typed_call", abs_evidence["call_result"]["value"] == 17)
 
-        # Negative symbol must be explicit, never silently accepted.
+        # Negative symbol must be explicit, never silently accepted. Use a name
+        # that cannot exist in any libc: bionic does export strlen on API 29
+        # (as an elf-defined-function), so pinning a real function name would
+        # make this negative case pass or fail by device instead of by contract.
         try:
             adapter.native_evidence(
                 module_name="libc.so",
                 instance_id=libc[0]["instance_id"],
-                symbol="strlen",
+                symbol="strlen_not_a_real_libc_export",
                 return_type="i32",
                 arguments=[],
                 path_fragment="/apex/com.android.runtime/lib64/bionic/libc.so",
             )
         except Exception as error:
-            evidence["strlen_rejection"] = f"{type(error).__name__}: {error}"
+            evidence["unknown_symbol_rejection"] = f"{type(error).__name__}: {error}"
             check("unresolved_symbol_rejected", "SYMBOL_NOT_FOUND" in str(error))
         else:
             check("unresolved_symbol_rejected", False)
