@@ -1,6 +1,6 @@
 """P18 regression driver: four multi-script Java-hook variants against the
 engine's standard Gadget endpoint (committed copy of the historical
-work/p18_control.py so fresh clones can run tools/regression/run_regression.ps1).
+work/p18_control.py so fresh clones can run tools/regression/run_regression.py).
 
 Variants:
   plain_unload   unload a no-Java script -> other script's hook must survive

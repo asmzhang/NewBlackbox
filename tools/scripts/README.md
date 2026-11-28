@@ -33,6 +33,6 @@
 
 ## 修改纪律
 
-1. 改现行脚本 = 改运行时行为：必须过 P17/P18/E 层回归（tools/regression/run_regression.ps1）。
+1. 改现行脚本 = 改运行时行为：必须过 P17/P18/E 层回归（tools/regression/run_regression.py）。
 2. 新增组合任务：按 SCRIPT_ASSEMBLY.md 顺序拼 spec，新脚本文件头写 Requires/Provides。
 3. 不删除历史脚本（P17 通道、P2 通道仍被 check_* 引用）。

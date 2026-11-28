@@ -27,26 +27,26 @@ Run from the repository root in PowerShell:
 python tools/bootstrap.py
 
 # Baseline application, without the new integration.
-.\tools\build.ps1 -Target baseline
+python tools/build.py --target baseline
 
 # Engine integration; diagnostic probes and local control are explicit.
-.\tools\build.ps1 -Target engine -Probe -Control
+python tools/build.py --target engine --probe --control
 
 # Real ART / native call fixture.
-.\tools\build.ps1 -Target fixture
+python tools/build.py --target fixture
 
 # Standalone ARM64 native acceptance executable.
-.\tools\build.ps1 -Target native
+python tools/build.py --target native
 ~~~
 
-The build wrapper accepts -JavaHome, -SdkRoot, -NdkVersion and -Offline. local.properties and .deps are local caches and are not committed. Bootstrap can use --archive PATH for an existing archive; SHA-256 validation still applies. It does not disable TLS verification.
+The build driver accepts --java-home, --sdk-root, --ndk-version and --offline. local.properties and .deps are local caches and are not committed. Bootstrap can use --archive PATH for an existing archive; SHA-256 validation still applies. It does not disable TLS verification.
 
-Direct Gradle equivalents:
+Direct Gradle equivalents (only if you are debugging the build itself; the driver above is the supported entry point):
 
 ~~~text
-gradlew.bat :app:assembleDebug
-gradlew.bat :app:assembleDebug -PengineModules=true -PengineProbe=true -PengineControl=true
-gradlew.bat :engine-core:assembleDebug :engine-fixture:assembleDebug -PengineModules=true
+java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :app:assembleDebug
+java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :app:assembleDebug -PengineModules=true -PengineProbe=true -PengineControl=true
+java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :engine-core:assembleDebug :engine-fixture:assembleDebug -PengineModules=true
 ~~~
 
 Engine-enabled hosts require Android API 26+ and currently provide an ARM64 engine. The baseline preserves the upstream minimum SDK. Do not infer working engine support for the ARMv7 demo split.

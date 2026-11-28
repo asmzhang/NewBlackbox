@@ -56,7 +56,7 @@ P13 使用 runtime_revision=5 的宿主。最新回归以 P13_ASYNC_CALLS.md 和
 工程内使用已安装的 JDK21、Android SDK、NDK 28.2.13676358：
 
 ```powershell
-.\tools\build.ps1 -Target fixture -Offline
+python tools/build.py --target fixture --offline
 adb -s 3e6f1443 install -r engine-fixture\build\outputs\apk\debug\engine-fixture-debug.apk
 python tools/check_notebook_ui.py --serial 3e6f1443 --mode standalone --output artifacts/notebook-standalone.json
 

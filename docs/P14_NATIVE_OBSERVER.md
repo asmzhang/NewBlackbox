@@ -89,7 +89,7 @@ api.relinquish()
 复现：
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -StandardGadget -Offline
+python tools/build.py --target engine --probe --control --instrumentation --standard-gadget --offline
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_phone_handover.py --serial 3e6f1443 --kind native --output artifacts/p14-phone-native.json
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_resident_native.py --serial 3e6f1443 --output artifacts/p14-resident-native.json
 ```

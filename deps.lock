@@ -36,9 +36,8 @@
     "dlsym"
   ],
   "build": {
-    "script": "tools/build.ps1",
-    "command": "tools/build.ps1 -Instrumentation -StandardGadget -Probe -Control -Target engine -SdkRoot D:\\platform\\Android\\Sdk",
-    "requires_process_executionpolicy_bypass": true,
+    "script": "tools/build.py",
+    "command": "python tools/build.py --instrumentation --standard-gadget --probe --control --target engine",
     "single_source_rule": "runtime-priv/node_modules and gumquickscript-java.h are generated derivatives; never hand-edit them"
   }
 }

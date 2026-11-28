@@ -85,8 +85,8 @@ Debug 控制通道。
 ## 构建与复现
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -Offline
-.\tools\build.ps1 -Target fixture -Offline
+python tools/build.py --target engine --probe --control --instrumentation --offline
+python tools/build.py --target fixture --offline
 
 # 将更新的 fixture APK 导入容器并启动，读取本次实际 PID。
 python tools/check_instance_binding.py --serial 3e6f1443 --pid FIXTURE_PID --output artifacts/p5-instance-binding.json

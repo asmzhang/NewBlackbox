@@ -3,7 +3,7 @@
 > 本地固化文档，不提交任何仓库（新仓库 frida-c 与 NewBlackbox 均为他人/本地工作树）。
 > 日期：2026-11-26。设备：3e6f1443（Redmi marble，Android 13 / API 33 / arm64）。
 
-> **状态横幅（2026-11-28 审计后更新）**：第 3 节"手动同步 android.js + 删生成物"的做法**已过时**——最终依赖治理（见 docs/DEPENDENCIES.md 与 deps.lock）把构建链改为自动再生：generate-runtime.py 每次生成前镜像 vendored node_modules，CMake custom command 的 DEPENDS 已包含 deps 里的 android.js/objc/swift JS。现在修改 deps/android.js 后**直接跑 build.ps1 即可**，nb doctor 会校验 source/generated sha256 一致性。本文件其余内容（根因、术语、验证数据）仍有效。
+> **状态横幅（2026-11-28 审计后更新）**：第 3 节"手动同步 android.js + 删生成物"的做法**已过时**——最终依赖治理（见 docs/DEPENDENCIES.md 与 deps.lock）把构建链改为自动再生：generate-runtime.py 每次生成前镜像 vendored node_modules，CMake custom command 的 DEPENDS 已包含 deps 里的 android.js/objc/swift JS。现在修改 deps/android.js 后**直接跑 tools/build.py 即可**，nb doctor 会校验 source/generated sha256 一致性。本文件其余内容（根因、术语、验证数据）仍有效。
 
 ## 0. 术语表（audit ★6：三层各一套名词，先统一）
 
@@ -59,7 +59,7 @@ Remove-Item -LiteralPath 'D:\work\test\NewBlackbox\artifacts\instrumentation-sta
 
 # 1) 构建（$env:ANDROID_HOME 空，必须显式 -SdkRoot；脚本未签名需进程级 Bypass）
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-& 'D:\work\test\NewBlackbox\tools\build.ps1' -Instrumentation -StandardGadget -Probe -Control -Target engine -SdkRoot 'D:\platform\Android\Sdk'
+python tools/build.py --instrumentation --standard-gadget --probe --control --target engine --sdk-root "$ANDROID_HOME"
 
 # 2) 安装（多设备必须 -s）
 & 'D:\platform\Android\Sdk\platform-tools\adb.exe' -s 3e6f1443 install -r 'D:\work\test\NewBlackbox\app\build\outputs\apk\debug\BlackBox_4.0.0_arm64-v8a-debug.apk'

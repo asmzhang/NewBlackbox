@@ -63,11 +63,11 @@ This enhanced edition includes bug fixes, stability improvements, and Android 14
 git clone https://github.com/your-repo/NewBlackbox.git
 cd NewBlackbox
 
-# Build Debug APK
-./gradlew assembleDebug
+# Build Debug APK (cross-platform driver; JDK 21 + Android SDK required)
+python tools/build.py --target baseline
 
-# Build Release APK
-./gradlew assembleRelease
+# Release builds are not part of the acceptance ladder; drive the Gradle task directly:
+java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :app:assembleRelease
 ```
 
 ## Integration

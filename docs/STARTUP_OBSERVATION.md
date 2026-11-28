@@ -73,7 +73,7 @@ startup.describe 可读取状态。script_id 在停止后的状态中是历史�
 常规 app/build/outputs/apk 的当前产物也是启用引擎的 P6 构建，后续 baseline 构建会覆盖它。
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -Offline
+python tools/build.py --target engine --probe --control --instrumentation --offline
 python tools/check_startup_observation.py --serial 3e6f1443 --output artifacts/p6-startup-observation.json
 python tools/check_startup_cancellation.py --serial 3e6f1443 --output artifacts/p6-startup-cancellation.json
 ```

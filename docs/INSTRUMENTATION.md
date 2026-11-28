@@ -56,8 +56,8 @@ UTF-8 和非 BMP 字符通过 byte[] 跨 JNI，已验证中文和手机 emoji。
 宿主和现有 NativeSession 保持 NDK r28c；Gum JNI 适配库独立使用已验证的 r25c。
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -Offline
-.\tools\build.ps1 -Target fixture -Offline
+python tools/build.py --target engine --probe --control --instrumentation --offline
+python tools/build.py --target fixture --offline
 ```
 
 可用 `-FridaRoot` 指定 frida-c 目录。当前仅提供 ARM64 插桩库，请使用 ARM64 宿主 APK。

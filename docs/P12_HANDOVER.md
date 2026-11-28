@@ -126,7 +126,7 @@ Java/JNI/对象参数仍沿用 JAVA_CALLS.md 中的格式。请求返回 Promise
 ## 复现与留存
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -StandardGadget -Offline
+python tools/build.py --target engine --probe --control --instrumentation --standard-gadget --offline
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_resident_handover.py --serial 3e6f1443 --output artifacts/p12-standard-handover.json
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_phone_handover.py --serial 3e6f1443 --output artifacts/p12-phone-handover.json
 ```

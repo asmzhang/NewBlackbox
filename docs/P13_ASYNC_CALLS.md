@@ -123,8 +123,8 @@ fixture 0.2.1 SHA256：`205e5eab4d6d3e337a170339e5f4413718c369f61f44775cbd47f09b
 复现：
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -StandardGadget -Offline
-.\tools\build.ps1 -Target fixture -Offline
+python tools/build.py --target engine --probe --control --instrumentation --standard-gadget --offline
+python tools/build.py --target fixture --offline
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_async_calls.py --serial 3e6f1443 --output artifacts/p13-async-calls.json
 ```
 

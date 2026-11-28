@@ -98,7 +98,7 @@ Native 观察和 Native Trace 可以与该脚本并行。旧冲突场景在加�
 ## 复现
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -StandardGadget -Offline
+python tools/build.py --target engine --probe --control --instrumentation --standard-gadget --offline
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_resident_scripts.py --serial 3e6f1443 --output artifacts/p16-resident-scripts.json
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_phone_scripts.py --serial 3e6f1443 --output artifacts/p16-phone-scripts.json
 ```

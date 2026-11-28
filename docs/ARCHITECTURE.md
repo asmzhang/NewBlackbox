@@ -31,8 +31,8 @@ frida-c（兄弟仓，运行时依赖）
 | `python tools/engine_session.py …` | **设备执行入口**（TargetSession + start_fixture + submit/poll），内核层调用 | 需要真机跑新场景 |
 | `python tools/check_eN_*.py --serial … --output …` | 各内核验收（设备执行 + 断言） | 回归/验收 |
 | `python tools/check_p17_*.py / check_java_service.py / check_phone_*.py` | 旧代协议级/UI Binder/RPC 第三路径检查（与内核正交，故意保留） | 协议级回归 |
-| `tools/regression/run_regression.ps1` | 统一 runner（审计 ① 入库） | 全量回归 |
-| `work/*.ps1, verify_*.py` | 历史手工 runner（gitignored，已被 tools/regression 取代） | 不再用 |
+| `python tools/regression/run_regression.py --serial <id>` | 统一 runner（跨平台，唯一入口） | 全量回归 |
+| `work/verify_*.py` | 历史手工 runner（gitignored，已被 tools/regression 取代） | 不再用 |
 
 **nb.py 不是执行入口**（audit-python 第一峰）：`call/scope/campaign/bind` 只 summarize 对应验收 JSON；想重跑设备工作去 `engine_session.py` 或对应 check_*。
 

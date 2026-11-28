@@ -93,7 +93,7 @@ api.status 的任务和事件历史仅保留块样本数量，完整块数组通
 主动调用只用于自有 Fixture/AsyncFixture 和标准库，用户 APK 只做透明观察、只读索引和自有 probe 回归。
 
 ```powershell
-.\tools\build.ps1 -Target engine -Probe -Control -Instrumentation -StandardGadget -Offline
+python tools/build.py --target engine --probe --control --instrumentation --standard-gadget --offline
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_resident_trace.py --serial 3e6f1443 --output artifacts/p15-resident-trace.json
 D:\work\test\frida-c\build-verify-client\Scripts\python.exe tools/check_phone_handover.py --serial 3e6f1443 --kind trace --output artifacts/p15-phone-trace.json
 ```

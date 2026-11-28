@@ -48,7 +48,7 @@ Verified with a poison test:
 
 - Generated `android.js` was poisoned to
   `BBBD58B60BAC4B7956DB0112E5C0434AFCCFDC2BD096917EB2D8FD0BC78AF9CE`.
-- A normal `build.ps1 -Instrumentation -StandardGadget -Probe -Control -Target engine`
+- A normal `python tools/build.py --instrumentation --standard-gadget --probe --control --target engine`
   regenerated it.
 - Source and generated hashes both returned to
   `22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD`.
@@ -104,7 +104,7 @@ Tamper tests are expected to fail cleanly:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-& 'D:\work\test\NewBlackbox\tools\build.ps1' `
+python tools/build.py `
   -Instrumentation -StandardGadget -Probe -Control `
   -Target engine -SdkRoot 'D:\platform\Android\Sdk'
 ```

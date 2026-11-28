@@ -41,7 +41,7 @@ git clone https://github.com/asmzhang/frida-c.git
 python tools\nb.py doctor
 
 # 2) 构建（需进程级 Bypass；输出 artifacts/instrumentation-jni/arm64-v8a/libengine_instrumentation.so）
-powershell -Command "Set-ExecutionPolicy -Scope Process Bypass -Force; D:\work\test\NewBlackbox\tools\build.ps1 -Instrumentation -StandardGadget -Probe -Control -Target engine -SdkRoot <SDK路径>"
+powershell -Command "Set-ExecutionPolicy -Scope Process Bypass -Force; D:\work\test\NewBlackbox\tools/build.py --instrumentation --standard-gadget --probe --control --target engine --sdk-root <SDK路径>"
 
 # 3) 回归基线：P18 四变体 + E 阶段验收 + P17 九组（隔离 venv 跑，协议组需 start_fixture 元组解包取 pid）
 ```
@@ -55,15 +55,14 @@ offset_spec `api33-arm64:jni16/quick24`。
 - `start_fixture(serial)` 返回元组 `(pid, runtime)`，不是 dict。
 - `p18_control.py` 的变体是位置参数，不是 `--variant`。已提交的可移植版在
   `tools/regression/p18_control.py`（runner 引用该路径）；`work/p18_control.py` 只是历史本地副本。
-- 回归 runner：`tools/regression/run_regression.ps1 -Serial <id>`（顺序执行全量阶段，
+- 回归 runner：`python tools/regression/run_regression.py --serial <id>`（顺序执行全量阶段，
   输出 artifacts/regression-summary.json）。
 - 验收输入基线：两份跨报告 join 的原始报告已快照提交在 `tools/regression/baseline/`；
   `tools/baseline_reports.py` 的 `bootstrap()` 会在 check_e0_ledger / check_p2_core_b /
   check_e1 / evidence_query 读到 artifacts 缺文件时自动按字节补齐（绝不覆盖已有文件）。
 - P17 各 check 脚本：功能组要 `--serial`，本地组（E12/F0/F1）不要 `--serial`。
-- PowerShell `$PID` 只读，取 fixture pid 用 `$fixturePid` 变量。
-- 无签名 .ps1/后台 pwsh 作业需内联 `Set-ExecutionPolicy -Scope Process Bypass`。
-- `*> $null` 会保留 `$LASTEXITCODE`；`2>&1` 在 `$ErrorActionPreference='Stop'` 下可能把 stderr 变异常。
+- 入口脚本只有 Python：构建 `tools/build.py`、回归 `tools/regression/run_regression.py`；
+  不再有 .ps1/.sh/.bat，也没有 PowerShell 执行策略或 `$LASTEXITCODE` 一类陷阱。
 - 并行跑设备回归会互相干扰（UIAutomation/fixture 状态争用），一律顺序执行。
 - 构建陷阱已根治：generate-runtime.py 每次镜像 vendored node_modules + CMake DEPENDS 含 deps JS；
   但仍不要手改 runtime-priv/gumquickscript-java.h（生成物）。

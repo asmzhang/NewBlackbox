@@ -60,7 +60,7 @@ Native 插桩共享库哈希与 P16 相同。
 
 
 验证只对自有纸页笔记和标准库主动调用。本轮未改笔记业务数据、界面、fixture 成员或 Native 插桩实现。
-构建使用 `tools/build.ps1 -Target engine -Probe -Control -Instrumentation -StandardGadget -Offline`。
+构建使用 `tools/build.py --target engine --probe --control --instrumentation --standard-gadget --offline`。
 逐组结果见 `artifacts/p17-regressions.json`、`artifacts/p17-summary.json`，代码差异包保留了 P16→P17 的四个生产文件差异。
 
 本轮是已有路径的收敛。后续仍围绕同一 JS 入口补兼容性与 JNI 声明到真实地址的关联，复用已有 Java Bridge/Interceptor。
