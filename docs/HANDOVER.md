@@ -15,11 +15,12 @@
 
 ## 2. 新机克隆（保持并列目录）
 
-deps.lock 以 `../frida-c` 相对路径引用，两仓库必须在同一父目录下：
+**工作分支是 `asmzhang`，不是 main**——克隆必须显式指定（origin/main 只是同内容镜像，
+历史演进都在 asmzhang 分支上）。deps.lock 以 `../frida-c` 相对路径引用，两仓库必须在同一父目录下：
 
 ```powershell
 mkdir D:\work\test; cd D:\work\test
-git clone https://github.com/asmzhang/NewBlackbox.git
+git clone -b asmzhang https://github.com/asmzhang/NewBlackbox.git
 git clone https://github.com/asmzhang/frida-c.git
 ```
 

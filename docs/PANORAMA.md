@@ -9,7 +9,7 @@ dump 不出本机。
 ## 仓库与形态
 
 ```text
-NewBlackbox（主项目，github.com/asmzhang/NewBlackbox，分支 asmzhang == origin/main）
+NewBlackbox（主项目，github.com/asmzhang/NewBlackbox，**工作分支 asmzhang**——克隆用 `-b asmzhang`，origin/main 仅同内容镜像）
   ├─ 引擎宿主 App（Bcore/NewBlackbox）+ engine-core 库 + engine-fixture 验证目标
   ├─ native-instrumentation：libengine_instrumentation.so（bridge.c/standard-gadget.c + P18 owner）
   ├─ tools/：nb.py 统一 CLI、E0–E12 各阶段内核与验收、evidence_integrity.py
