@@ -1,7 +1,7 @@
 """Accept P1-core ArtMethod -> SO instance bindings through the managed Java service."""
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import traceback
 
 from engine_session import TargetSession, JavaServiceError, JavaWaitTimeout
@@ -32,7 +32,8 @@ def verify(serial, pid):
         check('registered_resolved', registered['native_address_state'] == 'resolved')
         check('registered_so_instance', registered['so_instance'] is not None and
               registered['so_instance']['name'].find('engine_fixture') != -1)
-        check('registered_path_offset', registered['so_instance']['path'].endswith('/lib/libengine_fixture.so') and
+        check('registered_path_offset',
+              PurePosixPath(registered['so_instance']['path']).name == 'libengine_fixture.so' and
               0 <= registered['so_instance']['offset'] < registered['so_instance']['size'])
         check('registered_symbol_distance_gt_zero_ignored', registered['symbol_name'] is None)
         check('registered_source_heuristic', registered['source'] in {'RegisterNatives', 'unknown'})

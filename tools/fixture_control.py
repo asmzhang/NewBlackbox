@@ -29,6 +29,10 @@ def start_fixture(serial):
             time.sleep(.5)
     except subprocess.CalledProcessError:
         pass
+    # A stray system file picker (documentsui) can cover the BlackBox home after
+    # an interrupted import/check; dismiss both picker variants first.
+    adb('shell', 'am', 'force-stop', 'com.android.documentsui')
+    adb('shell', 'am', 'force-stop', 'com.google.android.documentsui')
     adb('shell', 'am', 'force-stop', HOST)
     adb('shell', 'am', 'start', '-W', '-n', HOST + '/top.niunaijun.blackboxa.view.main.MainActivity')
     icon = None

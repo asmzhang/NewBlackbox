@@ -8,7 +8,11 @@ Java.perform(() => {
     try {
       const factory = Java.ClassFactory.get(loader);
       const type = factory.use('dev.nativeengine.fixture.AsyncFixture');
-      if (String(type.class.getClassLoader()).indexOf('/dev.nativeengine.fixture/') < 0) return;
+      // Loader string shape varies per device: container path
+      // `/data/user/0/HOST/blackbox/.../dev.nativeengine.fixture/` or installed
+      // APK path `/data/app/~~…/dev.nativeengine.fixture-<hash>==/base.apk`.
+      // Anchor the package directory without a trailing slash.
+      if (String(type.class.getClassLoader()).indexOf('/dev.nativeengine.fixture') < 0) return;
       testClass = type; testedFixture = factory.use('dev.nativeengine.fixture.Fixture');
     } catch (_) {}
   }, onComplete() {} });

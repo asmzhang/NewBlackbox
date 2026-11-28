@@ -37,6 +37,18 @@ def verify(serial,output):
     def tap(**query):
         node=find(**query);left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds','')))
         adb('shell','input','tap',str((left+right)//2),str((top+bottom)//2))
+    def tap_resource_suffix(suffix,timeout=10):
+        # The system file picker differs per build: GMS uses
+        # com.google.android.documentsui, AOSP uses com.android.documentsui.
+        # Match the widget by id suffix instead of a hard-coded package.
+        end=time.monotonic()+timeout
+        while time.monotonic()<end:
+            for node in ui().iter('node'):
+                if node.get('resource-id','').endswith(suffix) and node.get('enabled')!='false':
+                    left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds','')))
+                    adb('shell','input','tap',str((left+right)//2),str((top+bottom)//2));return node
+            time.sleep(.5)
+        raise AssertionError('UI missing resource suffix: '+suffix)
     def enter(desc,text):
         tap(desc=desc)
         adb('shell','input','keycombination','113','29') # Ctrl+A selects the complete multiline document.
@@ -56,6 +68,10 @@ def verify(serial,output):
         raise AssertionError('wait timed out: '+str(last)[:600])
     def read():return json.loads(adb('exec-out','run-as',HOST,'cat',DIRECTORY+'nativeengine-resident-state.json'))
     def open_phone():
+        # A stray system file picker (documentsui) can cover the host UI after
+        # an interrupted import; dismiss it before driving the host activity.
+        adb('shell','am','force-stop','com.android.documentsui')
+        adb('shell','am','force-stop','com.google.android.documentsui')
         adb('shell','am','start','-W','-n',HOST+'/top.niunaijun.blackboxa.view.main.MainActivity')
         if not any(n.get('content-desc')=='选择目标应用' for n in ui().iter('node')):tap(desc='更多选项');tap(text='分析会话')
         if PACKAGE not in find(desc='选择目标应用').get('text',''):tap(desc='选择目标应用');tap(contains=PACKAGE)
@@ -83,7 +99,7 @@ def verify(serial,output):
         source=(Path(__file__).parent/'examples/fixture-direct.js').read_bytes()
         local=output.with_name(filename);local.write_bytes(source);adb('push',str(local),'/sdcard/Download/'+filename)
         tap(desc='导入 JS 文件')
-        tap(resource='com.google.android.documentsui:id/option_menu_search');adb('shell','input','text','p16-fixture-direct');adb('shell','input','keyevent','KEYCODE_ENTER')
+        tap_resource_suffix(':id/option_menu_search');adb('shell','input','text','p16-fixture-direct');adb('shell','input','keyevent','KEYCODE_ENTER')
         tap(text=filename);find(contains='已导入：'+filename)
         check('imported_exact_utf8_source',find(desc='analysis_script_source').get('text','')==source.decode())
         check('imported_file_name',find(desc='analysis_script_name').get('text')==filename)
