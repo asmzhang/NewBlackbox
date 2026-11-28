@@ -46,14 +46,17 @@ powershell -Command "Set-ExecutionPolicy -Scope Process Bypass -Force; D:\work\t
 # 3) 回归基线：P18 四变体 + E 阶段验收 + P17 九组（隔离 venv 跑，协议组需 start_fixture 元组解包取 pid）
 ```
 
-锁定基线（deps.lock）：frida-c commit `92554433343348117dd62477a1cddf2e4301eac0`、
-android.js sha256 `22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD`、
+锁定基线（deps.lock）：frida-c commit `4a0d508cf0233e7b9639794abaf973ad296a8e26`、
+android.js sha256 `9DDADFB4E66BB926DCDBFAB53235E765591B50B5DFB71A179D4075F59746EB6C`、
 offset_spec `api33-arm64:jni16/quick24`。
 
 ## 5. 已知坑位（防重复踩）
 
 - `start_fixture(serial)` 返回元组 `(pid, runtime)`，不是 dict。
-- `p18_control.py` 的变体是位置参数，不是 `--variant`。
+- `p18_control.py` 的变体是位置参数，不是 `--variant`。已提交的可移植版在
+  `tools/regression/p18_control.py`（runner 引用该路径）；`work/p18_control.py` 只是历史本地副本。
+- 回归 runner：`tools/regression/run_regression.ps1 -Serial <id>`（顺序执行全量阶段，
+  输出 artifacts/regression-summary.json）。
 - P17 各 check 脚本：功能组要 `--serial`，本地组（E12/F0/F1）不要 `--serial`。
 - PowerShell `$PID` 只读，取 fixture pid 用 `$fixturePid` 变量。
 - 无签名 .ps1/后台 pwsh 作业需内联 `Set-ExecutionPolicy -Scope Process Bypass`。

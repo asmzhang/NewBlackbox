@@ -1,4 +1,4 @@
-﻿# tools/regression/run_regression.ps1 - unified full regression runner (audit F2).
+# tools/regression/run_regression.ps1 - unified full regression runner (audit F2).
 # Replaces work/run_f1_regression.ps1 (history, gitignored). Sequential stages
 # avoid device contention (UIAutomation / fixture races).
 # Usage:
@@ -56,7 +56,7 @@ function Run-P18($variant) {
     $label = "P18-$variant"
     Log "=== $label ==="
     $report = Join-Path $art "p18-ctl-$variant.json"
-    & $sysPy (Join-Path $root 'work\p18_control.py') $variant --serial $Serial *> $null
+    & $sysPy (Join-Path $root 'tools\regression\p18_control.py') $variant --serial $Serial *> $null
     Record $label (($LASTEXITCODE -eq 0) -and (Read-Passed $report)) $LASTEXITCODE $report
 }
 
