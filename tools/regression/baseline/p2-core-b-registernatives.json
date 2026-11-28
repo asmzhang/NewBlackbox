@@ -1,0 +1,138 @@
+{
+  "passed": true,
+  "checks": {
+    "fixture_module_seen": true,
+    "jni_onload_observed": true,
+    "register_natives_hook_installed": true,
+    "register_native_events_captured": true,
+    "register_events_in_fixture_so": true,
+    "fixture_native_add_captured": true,
+    "fn_ptr_has_module_offset": true,
+    "no_probe_errors": true,
+    "events_not_dropped": true,
+    "observer_stopped_cleanly": true
+  },
+  "serial": "3e6f1443",
+  "pid": 22451,
+  "profile_sha256": "a7de542d349842275a1279cab2d204f9cc36dc0fd585d6d12b3d557d9a5ed7ad",
+  "event_names": [
+    "p2-jni-onload-enter",
+    "p2-jnionload-hook-installed",
+    "p2-module-added",
+    "p2-observer-ready",
+    "p2-observer-stopped",
+    "p2-register-native",
+    "p2-registrnatives-hook-installed"
+  ],
+  "hook_events": [
+    {
+      "event": "p2-registrnatives-hook-installed",
+      "address": "0x726b045c04",
+      "module": {
+        "name": "libart.so",
+        "path": "/apex/com.android.art/lib64/libart.so",
+        "base": "0x726ac00000",
+        "size": 10584064,
+        "offset": 4480004
+      }
+    }
+  ],
+  "register_natives_events": [
+    {
+      "event": "p2-register-native",
+      "class_name": "dev.nativeengine.fixture.Fixture",
+      "name": "nativeAdd",
+      "signature": "(II)I",
+      "fn_ptr": "0x71e50bfe20",
+      "module": {
+        "name": "libengine_fixture.so",
+        "path": "/data/user/0/top.niunaijun.blackbox/blackbox/data/app/dev.nativeengine.fixture/lib/libengine_fixture.so",
+        "base": "0x71e5095000",
+        "size": 430080,
+        "offset": 175648
+      },
+      "n_methods": 4,
+      "tid": 22451,
+      "classification": "observed JNI RegisterNatives entry; NOT inferred from P1-core"
+    },
+    {
+      "event": "p2-register-native",
+      "class_name": "dev.nativeengine.fixture.Fixture",
+      "name": "nativeTrace",
+      "signature": "(I)I",
+      "fn_ptr": "0x71e50bfe54",
+      "module": {
+        "name": "libengine_fixture.so",
+        "path": "/data/user/0/top.niunaijun.blackbox/blackbox/data/app/dev.nativeengine.fixture/lib/libengine_fixture.so",
+        "base": "0x71e5095000",
+        "size": 430080,
+        "offset": 175700
+      },
+      "n_methods": 4,
+      "tid": 22451,
+      "classification": "observed JNI RegisterNatives entry; NOT inferred from P1-core"
+    },
+    {
+      "event": "p2-register-native",
+      "class_name": "dev.nativeengine.fixture.Fixture",
+      "name": "nativeInstanceCookie",
+      "signature": "()J",
+      "fn_ptr": "0x71e50bfe80",
+      "module": {
+        "name": "libengine_fixture.so",
+        "path": "/data/user/0/top.niunaijun.blackbox/blackbox/data/app/dev.nativeengine.fixture/lib/libengine_fixture.so",
+        "base": "0x71e5095000",
+        "size": 430080,
+        "offset": 175744
+      },
+      "n_methods": 4,
+      "tid": 22451,
+      "classification": "observed JNI RegisterNatives entry; NOT inferred from P1-core"
+    },
+    {
+      "event": "p2-register-native",
+      "class_name": "dev.nativeengine.fixture.Fixture",
+      "name": "nativeRoundTrip",
+      "signature": "(Ljava/lang/String;)Ljava/lang/String;",
+      "fn_ptr": "0x71e50bfea4",
+      "module": {
+        "name": "libengine_fixture.so",
+        "path": "/data/user/0/top.niunaijun.blackbox/blackbox/data/app/dev.nativeengine.fixture/lib/libengine_fixture.so",
+        "base": "0x71e5095000",
+        "size": 430080,
+        "offset": 175780
+      },
+      "n_methods": 4,
+      "tid": 22451,
+      "classification": "observed JNI RegisterNatives entry; NOT inferred from P1-core"
+    }
+  ],
+  "errors": [],
+  "startup_initial": {
+    "status": "active",
+    "package": "dev.nativeengine.fixture",
+    "stage": "before_create_application",
+    "window_ms": 11000,
+    "preparation_pending": false,
+    "started_elapsed_nanos": 336680363814974,
+    "gate_deadline_elapsed_nanos": 336685363814974,
+    "script_id": 1,
+    "ready_elapsed_nanos": 336680584944297,
+    "gate_returned_elapsed_nanos": 336680585345234
+  },
+  "startup_final": {
+    "status": "stopped",
+    "package": "dev.nativeengine.fixture",
+    "stage": "before_create_application",
+    "window_ms": 11000,
+    "preparation_pending": false,
+    "started_elapsed_nanos": 336680363814974,
+    "gate_deadline_elapsed_nanos": 336685363814974,
+    "script_id": 1,
+    "ready_elapsed_nanos": 336680584944297,
+    "gate_returned_elapsed_nanos": 336680585345234,
+    "cancelled_elapsed_nanos": 336691586147522,
+    "stopped_elapsed_nanos": 336691593706688
+  },
+  "note": "RegisterNatives entries here are observed JNI events, not inferred from P1-core bindings."
+}

@@ -8,6 +8,7 @@ from e1_call_kernel import E1CallKernel, BudgetError, UnsupportedError, join_str
 from engine_session import TargetSession
 from evidence_ledger import EvidenceLedger
 from fixture_control import start_fixture, PACKAGE
+from baseline_reports import bootstrap
 
 FIXTURE = 'dev.nativeengine.fixture.Fixture'
 ASYNC = 'dev.nativeengine.fixture.AsyncFixture'
@@ -115,6 +116,7 @@ def verify(serial, pid):
               sum(1 for r in records if r['event_type'] == 'call_invalidation' and r['raw'].get('tombstone') is True) >= 5)
 
         # Cross-report join strength: RegisterNatives loader is explicitly unknown.
+        bootstrap(Path(__file__).resolve().parents[1] / 'artifacts')
         join_ledger = EvidenceLedger('e1-join')
         join_ledger.import_register_natives(Path(__file__).resolve().parents[1] / 'artifacts' / 'p2-core-b-registernatives.json')
         join_ledger.import_binding(Path(__file__).resolve().parents[1] / 'artifacts' / 'p1-core-acceptance.json')

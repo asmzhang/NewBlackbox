@@ -13,11 +13,13 @@ import json
 from pathlib import Path
 
 from evidence_ledger import EvidenceLedger  # noqa: E402
+from baseline_reports import bootstrap  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
+    bootstrap(ROOT / "artifacts")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--register", type=Path,
                         default=ROOT / "artifacts" / "p2-core-b-registernatives.json")

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from evidence_ledger import OFFSET_SPEC, build_ledger  # noqa: E402
+from baseline_reports import bootstrap  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,6 +120,7 @@ def run(startup_report: Path, binding_reports: list[Path], output: Path) -> dict
 
 
 def main() -> None:
+    bootstrap(ROOT / "artifacts")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--startup", type=Path, default=ROOT / "artifacts" / "p2-a2-early-start.json")
     parser.add_argument("--binding", type=Path, action="append", default=None)

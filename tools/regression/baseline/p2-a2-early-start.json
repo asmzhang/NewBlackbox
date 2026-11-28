@@ -1,0 +1,642 @@
+{
+  "passed": true,
+  "checks": {
+    "phases_present": true,
+    "before_create_attached": true,
+    "native_probe_passed_in_all_stages": true,
+    "startup_observer_ready": true,
+    "startup_ready_before_application_on_create": true,
+    "module_observer_started": true,
+    "fixture_module_seen": true,
+    "hooks_installed": true,
+    "jni_onload_observed": true,
+    "observer_stopped_cleanly": true,
+    "events_not_dropped": true,
+    "target_survived": true
+  },
+  "serial": "3e6f1443",
+  "pid": 31310,
+  "profile_sha256": "1cb3d4651d4940c2f13be715a5fcb9f0060bb955bd88f7bd858b6f58b0171a60",
+  "phase_names": [
+    "before_create_application",
+    "before_application_on_create",
+    "after_application_on_create"
+  ],
+  "stage_summary": [
+    {
+      "phase": "before_create_application",
+      "elapsed_nanos": 333265880829506,
+      "control_socket": "nativeengine.31310",
+      "probe_passed": true
+    },
+    {
+      "phase": "before_application_on_create",
+      "elapsed_nanos": 333266114009870,
+      "control_socket": "nativeengine.31310",
+      "probe_passed": true
+    },
+    {
+      "phase": "after_application_on_create",
+      "elapsed_nanos": 333266122226745,
+      "control_socket": "nativeengine.31310",
+      "probe_passed": true
+    }
+  ],
+  "startup_initial": {
+    "status": "active",
+    "package": "dev.nativeengine.fixture",
+    "stage": "before_create_application",
+    "window_ms": 11000,
+    "preparation_pending": false,
+    "started_elapsed_nanos": 333265884744870,
+    "gate_deadline_elapsed_nanos": 333270884744870,
+    "script_id": 1,
+    "ready_elapsed_nanos": 333266105152631,
+    "gate_returned_elapsed_nanos": 333266105515651
+  },
+  "startup_final": {
+    "status": "stopped",
+    "package": "dev.nativeengine.fixture",
+    "stage": "before_create_application",
+    "window_ms": 11000,
+    "preparation_pending": false,
+    "started_elapsed_nanos": 333265884744870,
+    "gate_deadline_elapsed_nanos": 333270884744870,
+    "script_id": 1,
+    "ready_elapsed_nanos": 333266105152631,
+    "gate_returned_elapsed_nanos": 333266105515651,
+    "cancelled_elapsed_nanos": 333277110618928,
+    "stopped_elapsed_nanos": 333277117231376
+  },
+  "event_names": [
+    "p2-hook-installed",
+    "p2-module-added",
+    "p2-observer-ready",
+    "p2-observer-stopped",
+    "p2-symbol-enter"
+  ],
+  "hook_events": [
+    {
+      "event": "p2-hook-installed",
+      "symbol": "JNI_OnLoad",
+      "address": "0x71e506dc88",
+      "offset": "0x2ac88"
+    },
+    {
+      "event": "p2-hook-installed",
+      "symbol": "fixture_add",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64"
+    }
+  ],
+  "symbol_enters": [
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "JNI_OnLoad",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506dc88",
+      "offset": "0x2ac88",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    },
+    {
+      "event": "p2-symbol-enter",
+      "symbol": "fixture_add",
+      "module": "libengine_fixture.so",
+      "address": "0x71e506da64",
+      "offset": "0x2aa64",
+      "tid": 31310
+    }
+  ],
+  "stopped_summary": {
+    "event": "p2-observer-stopped",
+    "hooks": 2,
+    "errors": 0
+  },
+  "batches": [
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    },
+    {
+      "dropped_total": 0,
+      "remaining": 0
+    }
+  ],
+  "note": "before_create_application is the earliest available hook in this build; it does not prove coverage before every SO constructor."
+}
