@@ -64,5 +64,11 @@ offset_spec `api33-arm64:jni16/quick24`。
 - 入口脚本只有 Python：构建 `tools/build.py`、回归 `tools/regression/run_regression.py`；
   不再有 .ps1/.sh/.bat，也没有 PowerShell 执行策略或 `$LASTEXITCODE` 一类陷阱。
 - 并行跑设备回归会互相干扰（UIAutomation/fixture 状态争用），一律顺序执行。
+- Windows 杀软坑位（2026-11-30 实测定位）：`frida-c\build-verify-client\Scripts\python.exe`
+  （venv 启动器）被腾讯电脑管家判为不可信，其拉起的 java 对任何盘符的文件做写模式打开
+  会被拒（`gradle-8.14-bin.zip.lck (拒绝访问)`），读打开正常；mise 基座 python 拉起的 java
+  完全正常。build.py 纯标准库，直接用基座 python 跑即可：
+  `C:\Users\Administrator\AppData\Local\mise\installs\python\3.12.13\python.exe tools\build.py ...`。
+  回归 runner 的 fetch_python 优先 venv python 没问题（回归不拉 java）。
 - 构建陷阱已根治：generate-runtime.py 每次镜像 vendored node_modules + CMake DEPENDS 含 deps JS；
   但仍不要手改 runtime-priv/gumquickscript-java.h（生成物）。
