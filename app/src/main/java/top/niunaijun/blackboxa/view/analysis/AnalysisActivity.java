@@ -44,8 +44,16 @@ public final class AnalysisActivity extends Activity {
     private final Handler ui = new Handler();
     private final List<String> packages = new ArrayList<>();
     private Spinner targets, observationKind, observationWindow, nativeModules;
-    private Spinner workspaceMode, userScripts;
+    private Spinner workspaceMode, userScripts, scriptPresets, localScripts;
     private EditText scriptName, scriptSource;
+    private final List<String> localScriptNames = new ArrayList<>();
+    // Built-in generic Frida templates for quick-fill; no business package/class/SO names.
+    private static final String[] PRESET_NAMES = {"日志心跳", "Java 观察骨架", "Native 导出枚举"};
+    private static final String[] PRESET_SOURCES = {
+        "'use strict';\n// Logs a heartbeat from the target process; replace nothing.\nsetInterval(function () {\n  send({ event: 'heartbeat', pid: Process.id, ts: Date.now() });\n}, 1000);\nconsole.log('heartbeat preset ready pid=' + Process.id);\n",
+        "'use strict';\n// Replace CLASS_NAME / METHOD_NAME with your target before loading.\nJava.perform(function () {\n  const C = Java.use('CLASS_NAME');\n  const m = C.METHOD_NAME.overload();\n  m.implementation = function () {\n    send({ event: 'java-enter', method: 'METHOD_NAME' });\n    const r = m.call(this);\n    send({ event: 'java-leave', method: 'METHOD_NAME' });\n    return r;\n  };\n  console.log('java observe preset ready');\n});\n",
+        "'use strict';\n// Replace MODULE_NAME and optionally SYMBOL_NAME for your target.\nconst mods = Process.enumerateModules().filter(function (m) { return m.name === 'MODULE_NAME'; });\nif (mods.length !== 1) { console.log('expected exactly one MODULE_NAME mapping, got ' + mods.length); } else {\n  const exports = mods[0].enumerateExports().filter(function (e) { return e.type === 'function'; });\n  send({ event: 'native-exports', module: mods[0].name, count: exports.length, names: exports.slice(0, 32).map(function (e) { return e.name; }) });\n}\n"
+    };
     private final List<String> scriptTasks = new ArrayList<>();
     private EditText className, method, arguments, returnType, moduleFilter, nativeSymbols, traceSymbol, traceBlocks, traceSamples, traceMillis;
     private final List<JSONObject> moduleInstances = new ArrayList<>();
@@ -87,9 +95,37 @@ public final class AnalysisActivity extends Activity {
         scriptSource=field("直接编写 Frida JavaScript", "analysis_script_source");scriptSource.setSingleLine(false);scriptSource.setGravity(Gravity.TOP|Gravity.LEFT);
         scriptSource.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         scriptSource.setTypeface(Typeface.MONOSPACE);scriptForm.addView(scriptSource,new LinearLayout.LayoutParams(-1,dp(118)));
+        // Row 1: built-in presets (no typing needed).
+        LinearLayout presetRow=row();
+        scriptPresets=new Spinner(this);scriptPresets.setContentDescription("选择脚本预设");
+        scriptPresets.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,PRESET_NAMES));
+        presetRow.addView(scriptPresets,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button applyPreset=button("填入",true);applyPreset.setContentDescription("填入脚本预设");
+        presetRow.addView(applyPreset,new LinearLayout.LayoutParams(dp(88),dp(44)));
+        scriptForm.addView(presetRow);
+        // Row 2: scripts already on the device (files/scripts/*.js), imported without
+        // any keyboard or system file picker.
+        LinearLayout localRow=row();
+        localScripts=new Spinner(this);localScripts.setContentDescription("选择本地脚本");
+        localRow.addView(localScripts,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button refreshLocal=button("刷新",false);refreshLocal.setContentDescription("刷新本地脚本");
+        Button importLocal=button("导入",true);importLocal.setContentDescription("导入本地脚本");
+        localRow.addView(refreshLocal,new LinearLayout.LayoutParams(dp(72),dp(44)));
+        localRow.addView(importLocal,new LinearLayout.LayoutParams(dp(72),dp(44)));
+        scriptForm.addView(localRow);
+        // Row 3: primary actions.
         LinearLayout scriptActions=row();Button importScript=button("导入 JS",false),loadScript=button("加载",true),unloadScript=button("卸载",false),showLogs=button("日志",false);
         importScript.setContentDescription("导入 JS 文件");loadScript.setContentDescription("加载 JS 脚本");unloadScript.setContentDescription("卸载 JS 脚本");showLogs.setContentDescription("查看脚本日志");
         for(Button action:new Button[]{importScript,loadScript,unloadScript,showLogs})scriptActions.addView(action,new LinearLayout.LayoutParams(0,-2,1));scriptForm.addView(scriptActions);
+        applyPreset.setOnClickListener(v -> {int i=scriptPresets.getSelectedItemPosition();if(i<0||i>=PRESET_NAMES.length)return;
+            scriptName.setText(PRESET_NAMES[i]+".js");scriptSource.setText(PRESET_SOURCES[i]);saveScriptDraft();status.setText("已填入："+PRESET_NAMES[i]);});
+        refreshLocal.setOnClickListener(v -> refreshLocalScripts(true));
+        importLocal.setOnClickListener(v -> {int i=localScripts.getSelectedItemPosition();
+            if(i<0||i>=localScriptNames.size()){status.setText("先刷新本地脚本");return;}
+            String name=localScriptNames.get(i);
+            run(() -> {String source=readLocalScript(name);ui.post(() -> {if(isDestroyed())return;
+                scriptName.setText(name);scriptSource.setText(source);saveScriptDraft();});
+                return "已导入："+name+"\nUTF-8 字节："+source.getBytes(StandardCharsets.UTF_8).length+"\n点击加载执行。";});});
         userScripts=new Spinner(this);userScripts.setContentDescription("选择已加载脚本");scriptForm.addView(userScripts,new LinearLayout.LayoutParams(-1,dp(44)));
         importScript.setOnClickListener(v -> {hideKeyboard();Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,1601);});
         loadScript.setOnClickListener(v -> {String name=scriptName.getText().toString().trim(),source=scriptSource.getText().toString();saveScriptDraft();
@@ -170,6 +206,7 @@ public final class AnalysisActivity extends Activity {
             }
             public void onNothingSelected(android.widget.AdapterView<?> parent) { selected=null; }
         });
+        refreshLocalScripts(false);
         enable.setOnClickListener(v -> run(() -> {
             String pkg=target(); File directory=BEnvironment.getDataFilesDir(pkg,0); directory.mkdirs();
             JSONObject config=new JSONObject().put("package",pkg).put("process",pkg).put("enabled",true);
@@ -221,6 +258,23 @@ public final class AnalysisActivity extends Activity {
         }));
     }
     private void saveScriptDraft(){if(selected!=null&&scriptSource!=null)getPreferences(MODE_PRIVATE).edit().putString(selected+".script_name",scriptName.getText().toString()).putString(selected+".script_source",scriptSource.getText().toString()).apply();}
+    /** Directory scanned by the "本地脚本" row: <files>/scripts/*.js, no storage permission needed. */
+    private File localScriptDir(){File dir=new File(getFilesDir(),"scripts");if(!dir.isDirectory())dir.mkdirs();return dir;}
+    private void refreshLocalScripts(boolean announce){
+        File[] files=localScriptDir().listFiles((dir,name) -> name.endsWith(".js"));
+        localScriptNames.clear();
+        if(files!=null){java.util.Arrays.sort(files,java.util.Comparator.comparing(File::getName));for(File file:files)localScriptNames.add(file.getName());}
+        if(localScripts!=null)localScripts.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,localScriptNames));
+        if(announce)status.setText("本地脚本："+localScriptNames.size()+" 个");
+    }
+    private String readLocalScript(String name) throws Exception {
+        File file=new File(localScriptDir(),name);
+        if(!file.isFile())throw new IllegalArgumentException("脚本不存在："+name);
+        if(file.length()>49152)throw new IllegalArgumentException("脚本超过 48 KiB");
+        String source=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(file.toPath()))).toString();
+        if(source.indexOf(0)>=0)throw new IllegalArgumentException("脚本包含 NUL");
+        return source;
+    }
     private String selectedScript(){int index=userScripts.getSelectedItemPosition();return index>=0&&index<scriptTasks.size()?scriptTasks.get(index):null;}
     private void updateScripts(JSONObject state,String preferred) throws Exception {
         String pkg=target();List<String> ids=new ArrayList<>(),labels=new ArrayList<>();JSONArray tasks=state.getJSONArray("tasks");

@@ -28,9 +28,10 @@
 | 文档 | 状态 | 一句话 |
 |---|---|---|
 | [SCRIPT_ASSEMBLY.md](SCRIPT_ASSEMBLY.md) | 现行 | Python↔JS 脚本拼接协议唯一说明（__engine* 全局，审计 ① 新建） |
+| [JS_WORKSPACE.md](JS_WORKSPACE.md) | 现行 | 手机端 JS 脚本工作区：预设/本地脚本/系统选择器、加载与日志语义 |
 | [P18_FIX_FINAL.md](P18_FIX_FINAL.md) | 现行 | Java hook 生命周期最终修复：carrier/keeper/owner/client 术语表与机制 |
 | [P17_CODE_CLEANUP.md](P17_CODE_CLEANUP.md) | 半现行 | 收敛 JS 路径与状态（P17；现行为 F0/E 层） |
-| [P16_JS_WORKSPACE.md](P16_JS_WORKSPACE.md) | 历史 | 直接使用 Frida JS（编辑/导入/卸载） |
+| [P16_JS_WORKSPACE.md](P16_JS_WORKSPACE.md) | 历史 | 直接使用 Frida JS（编辑/导入/卸载；送脚本方式以 JS_WORKSPACE.md 为准） |
 | [P15_RESIDENT_TRACE.md](P15_RESIDENT_TRACE.md) | 历史 | 驻留任务 bounded trace（后被 E2/E5 语义化） |
 | [P14_NATIVE_OBSERVER.md](P14_NATIVE_OBSERVER.md) | 历史 | Native 观察任务首版 |
 | [P13_ASYNC_CALLS.md](P13_ASYNC_CALLS.md) | 历史 | 异步调用/取消/资源寿命 |

@@ -71,7 +71,9 @@ python tools\evidence_integrity.py digest/verify/index/replay
 - 不支持且显式拒绝：硬取消、信号隔离、内存回滚、dump 字节外发（E10/E11 验收覆盖）。
 - loader identity unknown 时 join 强度保持 partial，不升级为完整链。
 - F 系列未做：F2 只读内存内省（P1）、F3 启动期覆盖扩展（P2）、F4 跨进程/IPC 观察（P3）；
-  E13 正式 UI 继续后置（仅用户明确要求时启动）。
+  E13 正式 UI 继续后置（仅用户明确要求时启动）。手机端已有"JS 脚本 / 观察预设"工作区，
+  并内置 3 个通用脚本预设（日志心跳 / Java 观察骨架 / Native 导出枚举）可一键填入编辑器；
+  预设不含任何业务包名/类名/SO 名，仅减少手工输入，不改变能力边界。
 
 ## 如何对齐 unidbg 的功能意图
 

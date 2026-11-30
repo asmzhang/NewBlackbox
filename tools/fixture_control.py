@@ -36,7 +36,7 @@ def start_fixture(serial):
     adb('shell', 'am', 'force-stop', HOST)
     adb('shell', 'am', 'start', '-W', '-n', HOST + '/top.niunaijun.blackboxa.view.main.MainActivity')
     icon = None
-    for attempt in range(10):
+    for attempt in range(20):
         try:
             adb('shell', 'uiautomator', 'dump', '/data/local/tmp/nativeengine-fixture-ui.xml')
             tree = ET.fromstring(adb('exec-out', 'cat', '/data/local/tmp/nativeengine-fixture-ui.xml'))
@@ -47,6 +47,10 @@ def start_fixture(serial):
             icon = None
         if icon is not None:
             break
+        # The virtual app list may be scrolled away from the fixture entry after a
+        # previous UI check. Scroll back to the top before giving up.
+        if attempt in (6, 13):
+            adb('shell', 'input', 'swipe', '540', '600', '540', '1800', '300')
         time.sleep(.3)
     if icon is None:
         raise AssertionError('Fixture icon did not appear after launch')
