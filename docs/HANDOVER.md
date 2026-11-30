@@ -1,22 +1,31 @@
-# 换机交接清单（2026-11-28 定格）
+# 换机交接清单（2026-11-30 定格）
+
+## 0. 三十秒看懂
+
+真机（免 root，跑在 BlackBox 容器里的普通 App 进程）上的**全栈可编程动态分析引擎**：
+Java/ART/native/SO 四层的直接调用、hook、bounded trace 都走同一套 `AnalysisSpec`，每个结论
+落进证据账本（observed / inferred / unknown），导出只给元数据。PC 驱动为主
+（`tools/nb.py run`、`engine_console.py`、回归 runner）；手机端可独立操作，但只是可选辅助
+（外部 intent 投递 + 脚本工作区 + resident `scripts`），正式 UI 永久后置。
 
 ## 1. Git 状态（已收尾）
 
 | 仓库 | 本地分支 | 远端同步 | HEAD |
 |---|---|---|---|
-| NewBlackbox | `asmzhang` | origin/main 0/0、origin/asmzhang 0/0（13 提交已推） | `7e1716b` |
-| frida-c | `main` | origin/main 0/0（2 提交已推） | `92554433` |
+| NewBlackbox | `asmzhang` | origin/asmzhang 0/0、origin/main 0/0 | `0b88f19` |
+| frida-c | `main` | origin/main 0/0 | `4a0d508c` |
 
-- 两仓库工作区干净；仅剩 `+p+` 空垃圾目录（未跟踪，无影响）。
-- NewBlackbox 远端有旧 tag `main`（c170aed），推送需全限定 refspec
-  `git push origin asmzhang:refs/heads/main`；新机遇同名歧义同理。
-- frida-c 自包含：vendored deps（55,277 文件，含改过的
-  `deps/npm-gumjs-runtime/node_modules/frida-java-bridge/lib/android.js`）随 git 走。
+- 两仓库工作区干净（`git status --porcelain` 空）。
+- NewBlackbox 远端有旧 tag `main`（c170aed），推送会报
+  `dst refspec main matches more than one`；必须全限定：
+  `git push origin asmzhang:refs/heads/main asmzhang:refs/heads/asmzhang`。
+- frida-c 自包含：vendored deps（5.5 万文件，含改过的
+  `deps/npm-gumjs-runtime/node_modules/frida-java-bridge/lib/android.js`）随 git 走，clone 即可构建。
 
 ## 2. 新机克隆（保持并列目录）
 
-**工作分支是 `asmzhang`，不是 main**——克隆必须显式指定（origin/main 只是同内容镜像，
-历史演进都在 asmzhang 分支上）。deps.lock 以 `../frida-c` 相对路径引用，两仓库必须在同一父目录下：
+**工作分支是 `asmzhang`，不是 main**——克隆必须显式指定（origin/main 只是同内容镜像）。
+deps.lock 以 `../frida-c` 相对路径引用，两仓库必须在同一父目录下：
 
 ```powershell
 mkdir D:\work\test; cd D:\work\test
@@ -28,47 +37,82 @@ git clone https://github.com/asmzhang/frida-c.git
 
 | 项 | 旧机位置 | 新机做法 |
 |---|---|---|
-| Android SDK/NDK | D:\platform\Android\Sdk（NDK 25.2.9519653、cmake 3.31.6、platform-tools/adb） | 安装后改 NewBlackbox\local.properties 的 `sdk.dir`，或构建命令传 `-SdkRoot` |
-| Python 验证 venv | frida-c\build-verify-client（未跟踪） | `python -m venv build-verify-client` 后安装 `frida==16.7.19`（与设备端 GUM_FRIDA_VERSION 对齐） |
-| 构建产物 | artifacts/（1.4GB 证据）、build-*、runtime-priv、gumquickscript-java.h | 全部可由构建再生；依赖治理后生成物单源自动再生，禁止手改 |
-| 设备环境 | Redmi marble，Android 13 arm64，序列号 3e6f1443；宿主+fixture APK | gradle assembleDebug 重装；`tools\fixture_control.py` 起目标 |
-| 验收证据 | artifacts/*.json（878 份） | 可选拷贝以保留历史证据；不拷则按 §4 重跑生成 |
+| Android SDK/NDK | `D:\platform\Android\Sdk`（NDK 25.2.9519653、cmake 3.31.6、platform-tools/adb） | 改 `NewBlackbox\local.properties` 的 `sdk.dir`，或构建命令传 `--sdk-root` |
+| Python 验证 venv | `frida-c\build-verify-client`（未跟踪） | `python -m venv build-verify-client` 后装 `frida==16.7.19`（与设备端 `GUM_FRIDA_VERSION` 对齐） |
+| 构建产物 | `artifacts/`、`build-*`、`runtime-priv`、`gumquickscript-java.h` | 全部可由构建再生；生成物单源自动再生，**禁止手改** |
+| 设备环境 | AOSP API33 arm64（`0B111FDD4004NS`，本轮主测）、Redmi marble API33（`3e6f1443`）、API35（`22251FDF60004E`）；宿主 + fixture APK | `tools\build.py` + `adb install -r -d`；`tools\fixture_control.py` 起目标 |
+| 验收证据 | `artifacts/*.json`（gitignored，1.4GB 级） | 可选拷贝保留历史；不拷则按 §4 重跑生成 |
 
 ## 4. 新机验证三步
 
 ```powershell
-# 1) 依赖契约：deps.lock 的 frida-c 提交/android.js sha256/导出符号/生成物新鲜度
-python tools\nb.py doctor
+# 1) 依赖契约：deps.lock 的 frida-c 提交 / android.js sha256 / 导出符号 / 生成物新鲜度
+python tools\nb.py doctor                     # 期望 status=PASS（12 项）
 
-# 2) 构建（需进程级 Bypass；输出 artifacts/instrumentation-jni/arm64-v8a/libengine_instrumentation.so）
-powershell -Command "Set-ExecutionPolicy -Scope Process Bypass -Force; D:\work\test\NewBlackbox\tools/build.py --instrumentation --standard-gadget --probe --control --target engine --sdk-root <SDK路径>"
+# 2) 构建（Windows 用基座 python，见 §5 杀软坑）
+<base-python> tools\build.py --sdk-root <SDK路径> --instrumentation --standard-gadget --probe --control --target engine
+#   产物：artifacts/instrumentation-jni/arm64-v8a/libengine_instrumentation.so + app\build\outputs\apk\debug\*.apk
 
-# 3) 回归基线：P18 四变体 + E 阶段验收 + P17 九组（隔离 venv 跑，协议组需 start_fixture 元组解包取 pid）
+# 3) 全量回归（31 阶段，顺序执行，约 25 分钟）
+$env:STAGE_TIMEOUT='900'
+<python> tools\regression\run_regression.py --serial <设备序列号>
+#   期望：artifacts/regression-summary.json → failures=[] / allpass=true
 ```
 
 锁定基线（deps.lock）：frida-c commit `4a0d508cf0233e7b9639794abaf973ad296a8e26`、
 android.js sha256 `9DDADFB4E66BB926DCDBFAB53235E765591B50B5DFB71A179D4075F59746EB6C`、
 offset_spec `api33-arm64:jni16/quick24`。
 
+回归基线数字（2026-11-30，31 阶段全绿）：P18 四变体、P1-core 17、E1 16、E2 24、E3 24、
+E4 18、E5 32、E6 27、E7 29、E8 19、E9 35、E10 29、E11 39、E12 47、F0 doctor 12 /
+surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533。
+
 ## 5. 已知坑位（防重复踩）
 
+设备与测试
 - `start_fixture(serial)` 返回元组 `(pid, runtime)`，不是 dict。
-- `p18_control.py` 的变体是位置参数，不是 `--variant`。已提交的可移植版在
-  `tools/regression/p18_control.py`（runner 引用该路径）；`work/p18_control.py` 只是历史本地副本。
-- 回归 runner：`python tools/regression/run_regression.py --serial <id>`（顺序执行全量阶段，
-  输出 artifacts/regression-summary.json）。
-- 验收输入基线：两份跨报告 join 的原始报告已快照提交在 `tools/regression/baseline/`；
-  `tools/baseline_reports.py` 的 `bootstrap()` 会在 check_e0_ledger / check_p2_core_b /
-  check_e1 / evidence_query 读到 artifacts 缺文件时自动按字节补齐（绝不覆盖已有文件）。
-- P17 各 check 脚本：功能组要 `--serial`，本地组（E12/F0/F1）不要 `--serial`。
+- `p18_control.py` 的变体是位置参数，不是 `--variant`；已提交的可移植版在
+  `tools/regression/p18_control.py`。
+- P17 各 check：功能组要 `--serial`，本地组（E12/F0/F1）不要 `--serial`。
+- 并行跑设备回归会互相干扰（UIAutomation / fixture 状态争用），一律顺序执行。
+- 第三方 App 抢焦点会让阶段卡死（本轮实测 `com.hylztn.helper` 自弹 ChatActivity）：
+  先 `adb shell am force-stop com.hylztn.helper` + `input keyevent 3`，并把
+  `STAGE_TIMEOUT` 设为 900 秒（runner 默认 3600，卡死要等一小时）。
+- 分析页在 ScrollView 里：uiautomator 会 dump 出屏幕外的节点，直接 tap 其中心会点空。
+  `check_phone_scripts.py` 会先把节点滚进屏幕 10%–90% 带内再点，控制台文本要
+  `scroll_to` 才能读到。
+- `am start --es KEY <value>` 的值里不能有空格（`adb shell` 会重新切分参数）；
+  要传空载荷就用 0 字节文件，别用空字符串（`adb shell` 丢弃空参数，exit 255）。
+
+构建与依赖
+- 构建陷阱已根治：`generate-runtime.py` 每次镜像 vendored `node_modules`，
+  CMake `DEPENDS` 含 deps 下的 JS；仍不要手改 `runtime-priv/`、`gumquickscript-java.h`。
+- Windows 杀软坑：`frida-c\build-verify-client\Scripts\python.exe`（venv 启动器）被腾讯电脑管家
+  判为不可信，其拉起的 java 写打开任何文件都被拒（`gradle-8.14-bin.zip.lck (拒绝访问)`）；
+  改用基座 python（如 `%LOCALAPPDATA%\mise\installs\python\3.12.13\python.exe`）跑 `tools\build.py`。
+  回归 runner 用 venv python 无妨（回归不拉 java）。
 - 入口脚本只有 Python：构建 `tools/build.py`、回归 `tools/regression/run_regression.py`；
-  不再有 .ps1/.sh/.bat，也没有 PowerShell 执行策略或 `$LASTEXITCODE` 一类陷阱。
-- 并行跑设备回归会互相干扰（UIAutomation/fixture 状态争用），一律顺序执行。
-- Windows 杀软坑位（2026-11-30 实测定位）：`frida-c\build-verify-client\Scripts\python.exe`
-  （venv 启动器）被腾讯电脑管家判为不可信，其拉起的 java 对任何盘符的文件做写模式打开
-  会被拒（`gradle-8.14-bin.zip.lck (拒绝访问)`），读打开正常；mise 基座 python 拉起的 java
-  完全正常。build.py 纯标准库，直接用基座 python 跑即可：
-  `C:\Users\Administrator\AppData\Local\mise\installs\python\3.12.13\python.exe tools\build.py ...`。
-  回归 runner 的 fetch_python 优先 venv python 没问题（回归不拉 java）。
-- 构建陷阱已根治：generate-runtime.py 每次镜像 vendored node_modules + CMake DEPENDS 含 deps JS；
-  但仍不要手改 runtime-priv/gumquickscript-java.h（生成物）。
+  没有 .ps1/.sh/.bat，也就没有执行策略与 `$LASTEXITCODE` 陷阱。
+
+工具链自身的坑（改这些文件前必读）
+- **不要用 PowerShell 正则改写含中文的源码/文档**：PS 5.1 的 `Get-Content -Raw` 对无 BOM 的
+  UTF-8 按 ANSI 解码，再 `Set-Content` 写回会把中文变成不可逆乱码（0x81/0x8D 等被替换为
+  U+FFFD）。改中文文件只用编辑工具。
+- `checklib.write_report(report, output)` 的 `output` 必须传 `str(path)`，否则
+  `json.dump` 报 `TypeError: Object of type WindowsPath is not JSON serializable`。
+- `tempfile.gettempdir()` 在 `TEMP` 未设置时会回落到当前目录，临时载荷会撒进仓库根；
+  测试脚本一律把暂存文件写到 gitignored 的 `work/tmp/`。
+- `adb pull` 截图请先 `screencap -p /sdcard/x.png` 再 pull；PowerShell `>` 重定向会写坏 PNG。
+- 验收输入基线：`tools/regression/baseline/` 快照 + `tools/baseline_reports.py` 的 `bootstrap()`
+  会在缺文件时按字节补齐（绝不覆盖已有文件）。
+
+## 6. 两条入口的边界（别混用）
+
+| 入口 | 谁用 | 是否连设备 | 说明 |
+|---|---|---|---|
+| `tools/nb.py doctor/capabilities/bind/call/scope/campaign/query/export` | PC | 否 | 只读本地证据，绝不重跑设备；`check_nb_stable_surface.py` 用 grep 机械保证 nb.py 无设备 token |
+| `tools/nb.py run --spec <json> --serial <id>` | PC | 是 | 声明式驱动：一份 `AnalysisSpec` → 一份报告；传输实现在 `tools/nb_run.py`，`instance_id:"auto"` 由活体模块表绑定并记入 `driver.auto_instances` |
+| `tools/engine_console.py` | PC | 是 | 逐原语交互（targets/modules/start/tasks/submit） |
+| 分析页 intent 投递（`ACTION_VIEW`/`ACTION_SEND`） | 手机 | — | 唯一的无 PC 入口：只填编辑器、**绝不自动执行**；48 KiB / 严格 UTF-8 / 拒 NUL |
+| 脚本工作区（预设 + `files/scripts` + 系统选择器） | 手机 | — | 全人工操作；同理不自动执行 |
+| resident `scripts` 数组 | 无人值守 | — | 引擎启动即加载，最多 8 条目、实际只保留一个活脚本，余下记 `skipped/SCRIPT_LIMIT` |

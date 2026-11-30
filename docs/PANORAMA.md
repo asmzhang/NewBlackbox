@@ -1,6 +1,7 @@
-# 全景与交接（2026-11-28 定格）
+# 全景与交接（2026-11-30 定格）
 
-本轮阶段：F1 证据完整性与可重放（2026-11-28 收尾）。
+本轮阶段：手机端入口收尾（2026-11-30）——`nb.py run` 实时驱动 + 外部 intent 投递 +
+resident `scripts` 边界修复；上一轮为 F1 证据完整性与可重放（2026-11-28）。
 项目定位：真机全栈可编程动态分析工作台——保留 unidbg 的直接调用/Hook/Trace 原语，
 把执行环境换成真实 Android/ART 进程，覆盖 Java↔ART↔native↔SO↔运行时事件完整链。
 接口形态为 CLI/JSON/Markdown/RPC（unidbg 风格），不做正式 UI；样本/SO/APK/报告正文/内存
@@ -17,7 +18,7 @@ NewBlackbox（主项目，github.com/asmzhang/NewBlackbox，**工作分支 asmzh
   ├─ 引擎宿主 App（Bcore/NewBlackbox）+ engine-core 库 + engine-fixture 验证目标
   ├─ native-instrumentation：libengine_instrumentation.so（bridge.c/standard-gadget.c + P18 owner）
   ├─ tools/：nb.py 统一 CLI、E0–E12 各阶段内核与验收、evidence_integrity.py
-  ├─ docs/：44 篇阶段文档（P9–P17、P18、E0–E12、F0、F1、DEPENDENCIES、PANORAMA、HANDOVER）
+  ├─ docs/：49 篇文档（P9–P17、P18、E0–E12、F0、F1、JS_WORKSPACE、DEPENDENCIES、PANORAMA、HANDOVER…）
   └─ deps.lock：frida-c 提交/源 hash/offset_spec/生成物/导出符号 的锁定契约
 frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
   └─ 自包含：vendored deps（含改过的 frida-java-bridge android.js）随仓库走，clone 即可构建
