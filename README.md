@@ -53,6 +53,11 @@
 ## 五分钟上手
 
 ```bash
+# 0. 工具链自检/自愈：发现 SDK 并写 local.properties、建 venv、装 frida==16.7.19
+python tools/bootstrap_env.py                      # --check 只检查不修改
+#    出网受限时：pip download frida==16.7.19 --only-binary=:all: --no-deps -d wheels
+#               python tools/bootstrap_env.py --find-links wheels
+
 # 1. 依赖契约体检（12 项，失败会指出是哪一条）
 python tools/nb.py doctor
 
@@ -68,13 +73,15 @@ python tools/nb.py capabilities
 # 5. 真跑一次分析（唯一会连设备的命令）
 python tools/nb.py run --spec work/p1-run-spec.json --serial <serial>
 
-# 6. 跑全量回归（31 个阶段）
+# 6. 跑全量回归（32 个阶段，含工具链预检 F0-env）
 python tools/regression/run_regression.py --serial <serial>
 ```
 
 `nb.py` 的 9 个命令：`doctor` / `capabilities` / `bind` / `call` / `scope` / `campaign` /
 `query` / `export` / `run`。其中只有 `run` 会连接设备，其余全部只读本地证据。
 契约见 [docs/STABLE_ENGINE_SURFACE.md](docs/STABLE_ENGINE_SURFACE.md)。
+环境准备全部可执行化，新机不需要手工编辑任何文件——见
+[docs/HANDOVER.md](docs/HANDOVER.md) §3–§4。
 
 ## 能力边界（如实记录）
 

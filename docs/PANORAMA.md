@@ -51,10 +51,13 @@ frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
 | F0 | 稳定引擎表面：nb.py doctor/capabilities/bind/call/scope/campaign/query/export/**run** | a757aad + 本轮 | surface 40/40 + run 23/23 |
 | F1 | 证据完整性与可重放：digest/verify/index/replay（sidecar、篡改检测、plan_hash 对账） | 7e1716b | 32/32 |
 | 手机端入口 | 外部投递（ACTION_VIEW/SEND，只填不执行）+ 本地脚本/预设 + resident `scripts` | 本轮 | 投递 20/20 + 工作区 20/20 |
+| 环境自愈 | `tools/bootstrap_env.py`：SDK 发现 + 自动写 `local.properties` + venv + frida 钉版本（回归阶段 F0-env） | 本轮 | env 10/10 |
 
-全量回归定格（31 阶段，`tools/regression/run_regression.py` 报告
+全量回归定格（32 阶段，`tools/regression/run_regression.py` 报告
 `artifacts/regression-summary.json` → `failures=0`）：P18 四变体、P1-core 17、E1–E12、
-F0 doctor 12 / surface 40 / run 23、F1 32、P17 十组 533/533。
+F0 env 10 / doctor 12 / surface 40 / run 23、F1 32、P17 十组 533/533。
+新机不需要手工编辑任何文件：`python tools/bootstrap_env.py` 备好环境，
+`tools/build.py` 自己发现 SDK 并写回 `local.properties`。
 
 ## 统一入口
 

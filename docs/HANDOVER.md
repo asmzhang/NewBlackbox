@@ -35,25 +35,35 @@ git clone https://github.com/asmzhang/frida-c.git
 
 ## 3. Git 之外需重建的部分
 
+只有一项：**SDK/NDK 与 JDK 本身**（二进制工具链，不在任何仓库里）。其余全部自动化：
+
 | 项 | 旧机位置 | 新机做法 |
 |---|---|---|
-| Android SDK/NDK | `D:\platform\Android\Sdk`（NDK 25.2.9519653、cmake 3.31.6、platform-tools/adb） | 改 `NewBlackbox\local.properties` 的 `sdk.dir`，或构建命令传 `--sdk-root` |
-| Python 验证 venv | `frida-c\build-verify-client`（未跟踪） | `python -m venv build-verify-client` 后装 `frida==16.7.19`（与设备端 `GUM_FRIDA_VERSION` 对齐） |
-| 构建产物 | `artifacts/`、`build-*`、`runtime-priv`、`gumquickscript-java.h` | 全部可由构建再生；生成物单源自动再生，**禁止手改** |
+| Android SDK/NDK | `D:\platform\Android\Sdk`（NDK 25.2.9519653、cmake 3.31.6、platform-tools/adb） | **无需编辑任何文件**：`tools\build.py` 依次从 `--sdk-root` → `ANDROID_HOME` → `ANDROID_SDK_ROOT` → PATH 上的 `adb` 反推 → `local.properties` → 常见默认路径发现 SDK，并自动写回 `local.properties` |
+| Python 验证 venv | `frida-c\build-verify-client`（未跟踪） | `python tools\bootstrap_env.py` 自动建 venv 并装 `frida==16.7.19`（与设备端 `GUM_FRIDA_VERSION` 对齐）；已存在且版本匹配则不动。网络受限或新 venv 解释器出网被杀软拦时，用 `--find-links <wheel 目录>`（`pip download frida==16.7.19 --only-binary=:all: --no-deps -d <目录>` 先备好）走 `--no-index` 离线安装 |
+| JDK 21 | gradle 工具链 | 由 `tools\build.py` 解析/复用；缺失时报错信息直接指出需要的路径 |
+| 构建产物 | `artifacts/`、`build-*`、`runtime-priv`、`gumquickscript-java.h` | 全部由构建再生；生成物单源自动再生，**禁止手改** |
 | 设备环境 | AOSP API33 arm64（`0B111FDD4004NS`，本轮主测）、Redmi marble API33（`3e6f1443`）、API35（`22251FDF60004E`）；宿主 + fixture APK | `tools\build.py` + `adb install -r -d`；`tools\fixture_control.py` 起目标 |
-| 验收证据 | `artifacts/*.json`（gitignored，1.4GB 级） | 可选拷贝保留历史；不拷则按 §4 重跑生成 |
+| 验收证据 | `artifacts/*.json`（gitignored，1.4GB 级） | **不需要拷**：回归阶梯自己生成；历史证据按需从旧机拷 |
 
-## 4. 新机验证三步
+## 4. 新机验证四步
 
 ```powershell
+# 0) 工具链预检 / 自愈：SDK 发现 + local.properties + venv + frida 钉版本 + NDK/cmake
+python tools\bootstrap_env.py --output work\tmp\env.json   # 期望 passed=true；失败项在 checks 里
+python tools\bootstrap_env.py --check                      # 只检查不修改（回归阶段 F0-env 就跑这个）
+#   出网受限时：先 pip download frida==16.7.19 --only-binary=:all: --no-deps -d wheels
+#               再 python tools\bootstrap_env.py --find-links wheels
+
 # 1) 依赖契约：deps.lock 的 frida-c 提交 / android.js sha256 / 导出符号 / 生成物新鲜度
 python tools\nb.py doctor                     # 期望 status=PASS（12 项）
 
 # 2) 构建（Windows 用基座 python，见 §5 杀软坑）
-<base-python> tools\build.py --sdk-root <SDK路径> --instrumentation --standard-gadget --probe --control --target engine
+<base-python> tools\build.py --instrumentation --standard-gadget --probe --control --target engine
+#   SDK 自动发现；需要显式指定时再加 --sdk-root <SDK路径>
 #   产物：artifacts/instrumentation-jni/arm64-v8a/libengine_instrumentation.so + app\build\outputs\apk\debug\*.apk
 
-# 3) 全量回归（31 阶段，顺序执行，约 25 分钟）
+# 3) 全量回归（32 阶段，顺序执行，约 25 分钟）
 $env:STAGE_TIMEOUT='900'
 <python> tools\regression\run_regression.py --serial <设备序列号>
 #   期望：artifacts/regression-summary.json → failures=[] / allpass=true
@@ -63,8 +73,8 @@ $env:STAGE_TIMEOUT='900'
 android.js sha256 `9DDADFB4E66BB926DCDBFAB53235E765591B50B5DFB71A179D4075F59746EB6C`、
 offset_spec `api33-arm64:jni16/quick24`。
 
-回归基线数字（2026-11-30，31 阶段全绿）：P18 四变体、P1-core 17、E1 16、E2 24、E3 24、
-E4 18、E5 32、E6 27、E7 29、E8 19、E9 35、E10 29、E11 39、E12 47、F0 doctor 12 /
+回归基线数字（2026-11-30，32 阶段全绿）：P18 四变体、P1-core 17、E1 16、E2 24、E3 24、
+E4 18、E5 32、E6 27、E7 29、E8 19、E9 35、E10 29、E11 39、E12 47、F0 env 10 / doctor 12 /
 surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533。
 
 ## 5. 已知坑位（防重复踩）
@@ -91,6 +101,10 @@ surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533�
   判为不可信，其拉起的 java 写打开任何文件都被拒（`gradle-8.14-bin.zip.lck (拒绝访问)`）；
   改用基座 python（如 `%LOCALAPPDATA%\mise\installs\python\3.12.13\python.exe`）跑 `tools\build.py`。
   回归 runner 用 venv python 无妨（回归不拉 java）。
+- 同一杀软还会拦**新建 venv 的解释器出网**：`bootstrap_env.py` 建完 venv 后由该解释器跑
+  `pip install`，实测会长时间零字节卡住（同一台机器上基座 python 下载同一个 wheel 只需 3 秒）。
+  处置：`pip download frida==16.7.19 --only-binary=:all: --no-deps -d wheels` 用基座 python
+  备好 wheel，再 `bootstrap_env.py --find-links wheels` 离线安装（实测 5 秒装好并可 import）。
 - 入口脚本只有 Python：构建 `tools/build.py`、回归 `tools/regression/run_regression.py`；
   没有 .ps1/.sh/.bat，也就没有执行策略与 `$LASTEXITCODE` 陷阱。
 

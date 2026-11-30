@@ -10,7 +10,7 @@
 |---|---|---|
 | 根目录 [`README.md`](../README.md) | 现行 | **项目描述**：这是什么、两种驱动方式（PC 主 / 手机辅）、能做什么与不做什么、五分钟上手 |
 | [PANORAMA.md](PANORAMA.md) | 现行 | 全景与交割定格（2026-11-30，阶段表+提交哈希+能力边界） |
-| [HANDOVER.md](HANDOVER.md) | 现行 | 换机交接清单（git/克隆/重建三步/基线数字/坑位/入口边界） |
+| [HANDOVER.md](HANDOVER.md) | 现行 | 换机交接清单（git/克隆/环境自愈/基线数字/坑位/入口边界） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 现行 | 仓库分层、入口分裂决策表、数据流（审计 ① 新建） |
 | [DEPENDENCIES.md](DEPENDENCIES.md) | 现行 | 依赖治理：frida-c 单源、deps.lock、nb doctor |
 | [ROADMAP_F_SERIES.md](ROADMAP_F_SERIES.md) | 现行 | F 系列路线（F1 完成；F2 内存内省→F3 启动期→F4 IPC） |

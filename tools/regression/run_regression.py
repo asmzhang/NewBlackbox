@@ -41,6 +41,7 @@ ART = ROOT / "artifacts"
 WORK_TMP = ROOT / "work" / "tmp"
 
 STAGES = [
+    "F0-env",
     "F0-doctor",
     "P18-plain_unload", "P18-native_unload", "P18-reload_after", "P18-same_method",
     "P1-core",
@@ -214,6 +215,21 @@ class Run:
                "--serial", self.serial, "--output", str(report)]
         self.record(label, run(cmd, self.timeout), report)
 
+    def env(self) -> None:
+        """Toolchain pre-flight: SDK/NDK/cmake + the frida-pinned venv.
+
+        Deliberately uses sys.executable, not self.python: when the venv is the
+        thing that is missing, the venv interpreter cannot run the check.
+        """
+        label = "F0-env"
+        if not self.wanted(label):
+            return
+        print(f"=== {label} ===", flush=True)
+        report = ART / "nb-env-reg.json"
+        cmd = [sys.executable, str(ROOT / "tools" / "bootstrap_env.py"),
+               "--check", "--output", str(report)]
+        self.record(label, run(cmd, self.timeout), report)
+
     def doctor(self) -> None:
         label = "F0-doctor"
         if not self.wanted(label):
@@ -260,6 +276,7 @@ class Run:
 
     # -- ladder ------------------------------------------------------------
     def execute(self) -> int:
+        self.env()
         self.doctor()
         for variant in P18_VARIANTS:
             self.p18(variant)
