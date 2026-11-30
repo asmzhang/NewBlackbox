@@ -8,6 +8,7 @@ import android.provider.OpenableColumns;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -22,6 +23,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import java.io.File;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -39,6 +41,8 @@ import top.niunaijun.blackboxa.BuildConfig;
 /** Minimal phone client of the same target-owned core used by the standard Frida adapter. */
 public final class AnalysisActivity extends Activity {
     private static final String DESCRIPTOR = "dev.nativeengine.ResidentRuntime";
+    /** Same ceiling the resident profile delivery uses; keeps one bound everywhere. */
+    private static final int MAX_DELIVERED_SCRIPT_BYTES = 49152;
     private static final int INK = 0xff23322c, GREEN = 0xff246b58, MUTED = 0xff6d766d;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r,"analysis-phone-client"); t.setDaemon(true); return t; });
     private final Handler ui = new Handler();
@@ -61,6 +65,13 @@ public final class AnalysisActivity extends Activity {
     private LinearLayout rootPage;
     private volatile String selected;
     private volatile int knownPid;
+    /**
+     * Delivery state. The target spinner restores the per-package draft
+     * asynchronously, so anything shown before it fires is lost. A delivery bumps
+     * the stamp, and whichever side runs last applies it once.
+     */
+    private String deliveredName, deliveredSource, deliveredError;
+    private long deliveryStamp, appliedStamp;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -84,39 +95,50 @@ public final class AnalysisActivity extends Activity {
         LinearLayout launch=row();
         Button enable=button("启用并启动目标",true); enable.setContentDescription("启用并启动目标"); launch.addView(enable,new LinearLayout.LayoutParams(0,-2,1));
         Button open=button("打开目标",false); open.setContentDescription("打开分析目标"); launch.addView(open,new LinearLayout.LayoutParams(0,-2,1)); page.addView(launch); gap(page,12);
-        status=text("尚未连接",15,GREEN,true); status.setContentDescription("会话状态"); page.addView(status); gap(page,10);
+        status=text("尚未连接",14,INK,false); status.setContentDescription("会话状态"); page.addView(status); gap(page,10);
         LinearLayout control=row(); Button refresh=button("刷新",false), takeover=button("接回手机控制",false);
         refresh.setContentDescription("刷新分析会话"); takeover.setContentDescription("接回手机控制");
         control.addView(refresh,new LinearLayout.LayoutParams(0,-2,1)); control.addView(takeover,new LinearLayout.LayoutParams(0,-2,1)); page.addView(control); gap(page,16);
         workspaceMode=new Spinner(this);workspaceMode.setContentDescription("选择工作区");
-        workspaceMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"JS 脚本","观察预设"}));page.addView(workspaceMode,new LinearLayout.LayoutParams(-1,dp(44)));
+        workspaceMode.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"JS 脚本","观察预设"}));page.addView(workspaceMode,new LinearLayout.LayoutParams(-1,dp(44)));gap(page,10);
         LinearLayout scriptForm=column(), presetForm=column();page.addView(scriptForm);page.addView(presetForm);
         scriptName=field("脚本文件名", "analysis_script_name");scriptForm.addView(scriptName);
         scriptSource=field("直接编写 Frida JavaScript", "analysis_script_source");scriptSource.setSingleLine(false);scriptSource.setGravity(Gravity.TOP|Gravity.LEFT);
         scriptSource.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        scriptSource.setTypeface(Typeface.MONOSPACE);scriptForm.addView(scriptSource,new LinearLayout.LayoutParams(-1,dp(118)));
-        // Row 1: built-in presets (no typing needed).
+        scriptSource.setTypeface(Typeface.MONOSPACE);
+        // The editor is tall (a script is read, not peeked at: 118dp showed five
+        // lines and scrolled off the top), so it is added *after* the pickers and
+        // the action row. Otherwise 加载 sits below the fold and filling a preset
+        // means scrolling past 220dp of code to find the button that runs it.
+        scriptForm.addView(text("预设模板",12,MUTED,false));gap(scriptForm,4);
         LinearLayout presetRow=row();
         scriptPresets=new Spinner(this);scriptPresets.setContentDescription("选择脚本预设");
         scriptPresets.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,PRESET_NAMES));
         presetRow.addView(scriptPresets,new LinearLayout.LayoutParams(0,dp(44),1));
-        Button applyPreset=button("填入",true);applyPreset.setContentDescription("填入脚本预设");
-        presetRow.addView(applyPreset,new LinearLayout.LayoutParams(dp(88),dp(44)));
-        scriptForm.addView(presetRow);
-        // Row 2: scripts already on the device (files/scripts/*.js), imported without
-        // any keyboard or system file picker.
+        Button applyPreset=button("填入",false);applyPreset.setContentDescription("填入脚本预设");
+        presetRow.addView(applyPreset,new LinearLayout.LayoutParams(dp(80),dp(44)));
+        scriptForm.addView(presetRow);gap(scriptForm,10);
+        // Scripts already on the device (files/scripts/*.js): imported with no
+        // keyboard and no system file picker.
+        scriptForm.addView(text("本地脚本 · files/scripts",12,MUTED,false));gap(scriptForm,4);
         LinearLayout localRow=row();
         localScripts=new Spinner(this);localScripts.setContentDescription("选择本地脚本");
         localRow.addView(localScripts,new LinearLayout.LayoutParams(0,dp(44),1));
         Button refreshLocal=button("刷新",false);refreshLocal.setContentDescription("刷新本地脚本");
-        Button importLocal=button("导入",true);importLocal.setContentDescription("导入本地脚本");
+        Button importLocal=button("导入",false);importLocal.setContentDescription("导入本地脚本");
         localRow.addView(refreshLocal,new LinearLayout.LayoutParams(dp(72),dp(44)));
         localRow.addView(importLocal,new LinearLayout.LayoutParams(dp(72),dp(44)));
-        scriptForm.addView(localRow);
-        // Row 3: primary actions.
+        scriptForm.addView(localRow);gap(scriptForm,12);
+        // Primary actions. Only 加载 is filled: four green blocks in a row read as
+        // one big button and hide which action actually runs the script.
         LinearLayout scriptActions=row();Button importScript=button("导入 JS",false),loadScript=button("加载",true),unloadScript=button("卸载",false),showLogs=button("日志",false);
         importScript.setContentDescription("导入 JS 文件");loadScript.setContentDescription("加载 JS 脚本");unloadScript.setContentDescription("卸载 JS 脚本");showLogs.setContentDescription("查看脚本日志");
-        for(Button action:new Button[]{importScript,loadScript,unloadScript,showLogs})scriptActions.addView(action,new LinearLayout.LayoutParams(0,-2,1));scriptForm.addView(scriptActions);
+        for(Button action:new Button[]{importScript,loadScript,unloadScript,showLogs})scriptActions.addView(action,new LinearLayout.LayoutParams(0,dp(46),1));scriptForm.addView(scriptActions);gap(scriptForm,10);
+        scriptForm.addView(text("脚本内容",12,MUTED,false));gap(scriptForm,4);
+        // 150dp is the ceiling that still leaves the details console on screen:
+        // at 220dp the console collapsed to zero height and the import/compile
+        // feedback became unreachable even by scrolling.
+        scriptForm.addView(scriptSource,new LinearLayout.LayoutParams(-1,dp(150)));gap(scriptForm,12);
         applyPreset.setOnClickListener(v -> {int i=scriptPresets.getSelectedItemPosition();if(i<0||i>=PRESET_NAMES.length)return;
             scriptName.setText(PRESET_NAMES[i]+".js");scriptSource.setText(PRESET_SOURCES[i]);saveScriptDraft();status.setText("已填入："+PRESET_NAMES[i]);});
         refreshLocal.setOnClickListener(v -> refreshLocalScripts(true));
@@ -128,9 +150,8 @@ public final class AnalysisActivity extends Activity {
                 return "已导入："+name+"\nUTF-8 字节："+source.getBytes(StandardCharsets.UTF_8).length+"\n点击加载执行。";});});
         userScripts=new Spinner(this);userScripts.setContentDescription("选择已加载脚本");scriptForm.addView(userScripts,new LinearLayout.LayoutParams(-1,dp(44)));
         importScript.setOnClickListener(v -> {hideKeyboard();Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,1601);});
-        loadScript.setOnClickListener(v -> {String name=scriptName.getText().toString().trim(),source=scriptSource.getText().toString();saveScriptDraft();
-            run(() -> {JSONObject task=(JSONObject)request("task.start",new JSONObject().put("kind","script").put("name",name).put("source",source));String id=task.getString("task_id");updateScripts(call("snapshot",new JSONObject()),id);return "已加载："+name+"\n任务："+id+"\n点击日志查看 send / console / error。";});});
-        unloadScript.setOnClickListener(v -> {String id=selectedScript();if(id==null){status.setText("先刷新并选择脚本");return;}run(() -> {JSONObject task=(JSONObject)request("task.stop",new JSONObject().put("task_id",id));updateScripts(call("snapshot",new JSONObject()),id);return "任务："+id+"\n状态："+task.getString("state")+"\n卸载完成。任意脚本自行管理的副作用不会自动回滚。";});});
+        loadScript.setOnClickListener(v -> loadScript(scriptName.getText().toString().trim(),scriptSource.getText().toString()));
+        unloadScript.setOnClickListener(v -> {String id=selectedScript();if(id==null){status.setText("先刷新并选择脚本");return;}run(() -> {JSONObject task=(JSONObject)request("task.stop",new JSONObject().put("task_id",id));updateScripts(call("snapshot",new JSONObject()),id);return "已卸载："+id+"\n状态："+task.getString("state")+"\n任意脚本自行管理的副作用不会自动回滚。";});});
         showLogs.setOnClickListener(v -> showScriptLogs());
         workspaceMode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){scriptForm.setVisibility(position==0?View.VISIBLE:View.GONE);presetForm.setVisibility(position==1?View.VISIBLE:View.GONE);}public void onNothingSelected(android.widget.AdapterView<?> p){}});
         presetForm.setVisibility(View.GONE);
@@ -196,6 +217,7 @@ public final class AnalysisActivity extends Activity {
                 scriptTasks.clear();userScripts.setAdapter(new ArrayAdapter<>(AnalysisActivity.this,android.R.layout.simple_spinner_dropdown_item,new String[]{"刷新查看脚本"}));
                 className.setText(getPreferences(MODE_PRIVATE).getString(selected+".class","")); method.setText(getPreferences(MODE_PRIVATE).getString(selected+".method",""));
                 arguments.setText(getPreferences(MODE_PRIVATE).getString(selected+".arguments","[]")); returnType.setText(getPreferences(MODE_PRIVATE).getString(selected+".return_type","int")); status.setText("已选择目标，点击刷新或启用");
+                applyDelivery();
                 moduleFilter.setText(getPreferences(MODE_PRIVATE).getString(selected+".native_module",""));
                 nativeSymbols.setText(getPreferences(MODE_PRIVATE).getString(selected+".native_symbols","[]"));
                 traceSymbol.setText(getPreferences(MODE_PRIVATE).getString(selected+".trace_symbol",""));
@@ -256,6 +278,91 @@ public final class AnalysisActivity extends Activity {
                 return text.toString();
             }return "尚无 Trace 结果。打开目标触发选定函数，再刷新。";
         }));
+        acceptDeliveredScript(getIntent());
+    }
+    /** The one load path: the 加载 button and the external-file entry both use it. */
+    private void loadScript(String name,String source){
+        saveScriptDraft();
+        run(() -> {JSONObject task=(JSONObject)request("task.start",new JSONObject().put("kind","script").put("name",name).put("source",source));String id=task.getString("task_id");updateScripts(call("snapshot",new JSONObject()),id);return "已加载："+name+"\n任务："+id+"\n点击日志查看 send / console / error。";});
+    }
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);acceptDeliveredScript(intent);}
+    /**
+     * PC-free delivery: a file manager (or any app) hands us a .js via
+     * ACTION_VIEW / ACTION_SEND. This is the only entry that needs neither a PC
+     * nor a keyboard, which is what makes the phone usable on its own.
+     *
+     * Same limits as 本地脚本: {@code MAX_DELIVERED_SCRIPT_BYTES}, strict UTF-8,
+     * no NUL. A rejected file says why in the status line instead of loading
+     * part of it — a half-decoded script would hook the wrong strings.
+     */
+    private void acceptDeliveredScript(Intent intent){
+        if(intent==null)return;
+        String action=intent.getAction();
+        boolean send=Intent.ACTION_SEND.equals(action);
+        if(!Intent.ACTION_VIEW.equals(action)&&!send)return;
+        Uri uri=intent.getData();
+        if(uri==null&&send)uri=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        String text=uri==null&&send?intent.getStringExtra(Intent.EXTRA_TEXT):null;
+        // logcat is the only place a delivery failure is visible when the activity
+        // is opened cold and the status line is scrolled out of view.
+        android.util.Log.i("AnalysisDelivery","action="+action+" data="+uri+" text="+(text==null?"null":text.length()+"B"));
+        if(uri==null&&text==null)return;
+        String name=uri!=null&&uri.getLastPathSegment()!=null?uri.getLastPathSegment():"外部脚本.js";
+        try{
+            String source=uri!=null?readDeliveredUri(uri):decodeDeliveredText(text,name);
+            // The target spinner restores the per-package draft asynchronously and
+            // would overwrite anything shown here, so the delivery is stamped and
+            // applyDelivery() re-asserts it if that restore lands afterwards.
+            deliveredName=name;deliveredSource=source;deliveredError=null;deliveryStamp++;
+            scriptName.setText(name);scriptSource.setText(source);
+            status.setText(selected==null
+                    ? "已接收外部脚本："+name+"（先选择目标再点加载）"
+                    : "已接收外部脚本："+name+"（点『加载』执行）");
+        }catch(Exception error){
+            deliveredName=null;deliveredSource=null;deliveredError=String.valueOf(error.getMessage());deliveryStamp++;
+            // The reason belongs in the status line: details sits below the fold, and
+            // "not loaded" without a reason is indistinguishable from a UI glitch.
+            status.setText("外部脚本未加载："+headline(deliveredError,40,"看下方详情"));
+            details.setText(deliveredError);
+        }
+    }
+    /** Re-assert the last delivery after the draft restore, and only once. */
+    private void applyDelivery(){
+        if(deliveryStamp==0||deliveryStamp==appliedStamp)return;
+        appliedStamp=deliveryStamp;
+        if(deliveredError!=null){status.setText("外部脚本未加载："+headline(deliveredError,40,"看下方详情"));details.setText(deliveredError);return;}
+        if(deliveredSource==null)return;
+        // Delivery fills the editor; it never runs the script. Opening a file is
+        // not a request to hook whichever target happens to be selected first.
+        scriptName.setText(deliveredName);scriptSource.setText(deliveredSource);
+        status.setText("已接收外部脚本："+deliveredName+"（点『加载』执行）");
+    }
+    private String readDeliveredUri(Uri uri) throws Exception{
+        byte[] buffer=new byte[MAX_DELIVERED_SCRIPT_BYTES+1];
+        int length=0;
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            if(in==null)throw new IllegalArgumentException("无法读取："+uri);
+            int read;
+            while(length<buffer.length&&(read=in.read(buffer,length,buffer.length-length))>0)length+=read;
+        }
+        if(length>MAX_DELIVERED_SCRIPT_BYTES)
+            throw new IllegalArgumentException("脚本超过 "+(MAX_DELIVERED_SCRIPT_BYTES/1024)+" KiB");
+        byte[] bytes=new byte[length];
+        System.arraycopy(buffer,0,bytes,0,length);
+        return decodeStrictUtf8(bytes,uri.getLastPathSegment());
+    }
+    private String decodeDeliveredText(String text,String name) throws Exception{
+        return decodeStrictUtf8(text.getBytes(StandardCharsets.UTF_8),name);
+    }
+    /** Strict UTF-8: a mojibake script would hook the wrong strings, so refuse it. */
+    private String decodeStrictUtf8(byte[] bytes,String name) throws Exception{
+        java.nio.charset.CharsetDecoder decoder=StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT);
+        String source=decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        if(source.isEmpty())throw new IllegalArgumentException("脚本为空："+name);
+        if(source.indexOf(0)>=0)throw new IllegalArgumentException("脚本包含 NUL："+name);
+        return source;
     }
     private void saveScriptDraft(){if(selected!=null&&scriptSource!=null)getPreferences(MODE_PRIVATE).edit().putString(selected+".script_name",scriptName.getText().toString()).putString(selected+".script_source",scriptSource.getText().toString()).apply();}
     /** Directory scanned by the "本地脚本" row: <files>/scripts/*.js, no storage permission needed. */
@@ -270,10 +377,11 @@ public final class AnalysisActivity extends Activity {
     private String readLocalScript(String name) throws Exception {
         File file=new File(localScriptDir(),name);
         if(!file.isFile())throw new IllegalArgumentException("脚本不存在："+name);
-        if(file.length()>49152)throw new IllegalArgumentException("脚本超过 48 KiB");
-        String source=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(file.toPath()))).toString();
-        if(source.indexOf(0)>=0)throw new IllegalArgumentException("脚本包含 NUL");
-        return source;
+        if(file.length()>MAX_DELIVERED_SCRIPT_BYTES)throw new IllegalArgumentException("脚本超过 "+(MAX_DELIVERED_SCRIPT_BYTES/1024)+" KiB");
+        // Same strict decoder as external delivery: a lax one here silently
+        // replaced bad bytes, so the phone accepted a script the resident
+        // profile path would have rejected.
+        return decodeStrictUtf8(Files.readAllBytes(file.toPath()),name);
     }
     private String selectedScript(){int index=userScripts.getSelectedItemPosition();return index>=0&&index<scriptTasks.size()?scriptTasks.get(index):null;}
     private void updateScripts(JSONObject state,String preferred) throws Exception {
@@ -392,7 +500,19 @@ public final class AnalysisActivity extends Activity {
     private void refresh(){String chosen=selectedScript();run(() -> {JSONObject state=call("snapshot",new JSONObject());if("not_configured".equals(state.getString("status")))state=call("initialize",new JSONObject());updateScripts(state,chosen);return display(state);});}
     private interface Action{String run()throws Exception;}
     private void hideKeyboard(){View focus=getCurrentFocus();if(focus!=null)focus.clearFocus();rootPage.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(rootPage.getWindowToken(),0);}
-    private void run(Action action){hideKeyboard();status.setText("正在处理…");worker.execute(() -> {try{String result=action.run();ui.post(() -> {if(!isDestroyed()){details.setText(result);if("正在处理…".contentEquals(status.getText()))status.setText("操作完成，可刷新查看状态");}});}catch(Exception error){ui.post(() -> {if(!isDestroyed()){status.setText("操作未完成");details.setText(String.valueOf(error.getMessage()));}});}});}
+    private void run(Action action){hideKeyboard();status.setText("正在处理…");worker.execute(() -> {try{String result=action.run();ui.post(() -> {if(!isDestroyed()){details.setText(result);if("正在处理…".contentEquals(status.getText()))status.setText(headline(result,48,"操作完成，可刷新查看状态"));}});}catch(Exception error){ui.post(() -> {if(!isDestroyed()){details.setText(String.valueOf(error.getMessage()));status.setText("操作未完成："+headline(String.valueOf(error.getMessage()),60,"看下方详情"));}});}});}
+    /**
+     * One-line summary for the status bar. The details console sits below the fold
+     * on this page, so an outcome worth reading ("已导入：x.js", "SCRIPT_COMPILE: …")
+     * must not live only there.
+     */
+    private static String headline(String result,int max,String fallback){
+        if(result==null)return fallback;
+        int newline=result.indexOf('\n');
+        String first=(newline<0?result:result.substring(0,newline)).trim();
+        if(first.isEmpty())return fallback;
+        return first.length()<=max?first:first.substring(0,max)+"…";
+    }
     private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);return v;}

@@ -6,6 +6,10 @@
 接口形态为 CLI/JSON/Markdown/RPC（unidbg 风格），不做正式 UI；样本/SO/APK/报告正文/内存
 dump 不出本机。
 
+驱动方式：**PC 驱动为主**（`tools/nb.py run`、`engine_console.py`、`engine_session.py`、回归 runner），
+手机端独立操作为**可选辅助**（外部 intent 投递 + 脚本工作区 + resident profile 的 `scripts` 文件投递）。
+手机端复用同一引擎与同一证据语义，不新增能力，不承担主分析流程；正式 UI 永久后置。
+
 ## 仓库与形态
 
 ```text
@@ -43,11 +47,13 @@ frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
 | E11 | 批量分析原语（批量调用/trace/语义标注/只读 dump 能力探测不落字节） | 4ca07b3 | 37/37 |
 | E12 | 本地工作台（build_index/query/navigate/仅元数据 export，473 份报告索引） | 7fcdffc | 47/47 |
 | 依赖治理 | 生成物单源自动再生（generate-runtime.py/CMake DEPENDS）+ deps.lock + nb doctor | ddf8960 + 92554433 | doctor 12/12 + 毒化重生成证明 |
-| F0 | 稳定引擎表面：nb.py doctor/capabilities/bind/call/scope/campaign/query/export | a757aad | 33/33 |
+| F0 | 稳定引擎表面：nb.py doctor/capabilities/bind/call/scope/campaign/query/export/**run** | a757aad + 本轮 | surface 40/40 + run 23/23 |
 | F1 | 证据完整性与可重放：digest/verify/index/replay（sidecar、篡改检测、plan_hash 对账） | 7e1716b | 32/32 |
+| 手机端入口 | 外部投递（ACTION_VIEW/SEND，只填不执行）+ 本地脚本/预设 + resident `scripts` | 本轮 | 投递 20/20 + 工作区 20/20 |
 
-全量回归定格：P17 九组 512/512 + P18 四变体 + P1-core 17 + E1–E12 全绿（汇总脚本
-`work/verify_f1_reg.py` → `TOTAL 512 ALLPASS True`）。
+全量回归定格（31 阶段，`tools/regression/run_regression.py` 报告
+`artifacts/regression-summary.json` → `failures=0`）：P18 四变体、P1-core 17、E1–E12、
+F0 doctor 12 / surface 40 / run 23、F1 32、P17 十组 533/533。
 
 ## 统一入口
 
@@ -60,8 +66,13 @@ python tools\nb.py scope           # E5 泛化 scope 摘要
 python tools\nb.py campaign        # E7 campaign 摘要（plan_hash）
 python tools\nb.py query --stage E11
 python tools\nb.py export --report e12-export-e11.json   # 仅元数据
+python tools\nb.py run --spec <spec.json> --serial <serial>   # 唯一连设备的命令
+python tools\engine_console.py --serial <serial> --pid <pid>  # 交互式原语（start/post/submit）
 python tools\evidence_integrity.py digest/verify/index/replay
 ```
+
+前八条只读本地证据；`run` 与 `engine_console` 是驱动面，`run` 是声明式封装
+（一次 AnalysisSpec → 一份报告），`engine_console` 是逐原语交互。
 
 ## 能力边界（如实记录）
 
@@ -74,6 +85,8 @@ python tools\evidence_integrity.py digest/verify/index/replay
   E13 正式 UI 继续后置（仅用户明确要求时启动）。手机端已有"JS 脚本 / 观察预设"工作区，
   并内置 3 个通用脚本预设（日志心跳 / Java 观察骨架 / Native 导出枚举）可一键填入编辑器；
   预设不含任何业务包名/类名/SO 名，仅减少手工输入，不改变能力边界。
+  无需 PC 的入口有两条：`ACTION_VIEW` / `ACTION_SEND` 外部投递（给人用，1 次点击、只填不执行），
+  以及 resident profile 的 `scripts` 数组（给无头/CI 用，需要 adb）。
 
 ## 如何对齐 unidbg 的功能意图
 

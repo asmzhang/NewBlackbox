@@ -2,7 +2,12 @@
 
 ## 1. Purpose
 
-`tools/nb.py` is the local stable surface of NewBlackbox. It exposes already-verified E0-E12 evidence through one deterministic CLI. It does **not** add hooks, native code, device transport, formal UI, or external export of sample/SO/APK/report bodies or memory dump bytes.
+`tools/nb.py` is the local stable surface of NewBlackbox. It exposes already-verified E0-E12 evidence through one deterministic CLI. It does **not** add hooks, native code, device transport of its own, formal UI, or external export of sample/SO/APK/report bodies or memory dump bytes.
+
+The surface is split in two on purpose:
+
+- eight **read-only** commands summarize evidence that already exists on disk;
+- one **live** command (`run`) drives a real analysis. Its transport lives in `tools/nb_run.py`, so `nb.py` itself never contains `TargetSession`, `start_fixture`, or `frida.get_device_manager` — `check_nb_stable_surface.py` asserts that separation mechanically.
 
 The surface exists to make the project usable like a programmable dynamic-analysis engine rather than a pile of stage reports:
 
@@ -14,6 +19,7 @@ The surface exists to make the project usable like a programmable dynamic-analys
 - `campaign`: E7 reproducible campaign summary with plan hash
 - `query`: E12 local artifact index query
 - `export`: E12 metadata-only reproducible export
+- `run`: execute one `AnalysisSpec` against a live target through the E6 kernel
 
 ## 2. Command contract
 
@@ -36,7 +42,10 @@ Examples:
 & python tools\nb.py campaign --report e7-analysis-campaign-acceptance.json
 & python tools\nb.py query --stage E11
 & python tools\nb.py export --report e12-export-e11.json
+& python tools\nb.py run --spec work\p1-run-spec.json --serial <serial> --output artifacts\p1-cli-run.json
 ```
+
+`run` is the only command that needs a device. It accepts `--pid` to attach to an already-running target; without it, the driver starts the fixture, which force-stops the host app — so a script that only wants to attach should always pass `--pid`.
 
 ## 3. Input/output boundary
 
@@ -50,6 +59,8 @@ It never emits:
 - device control commands or new hook/trace tasks
 
 `bind`, `call`, `scope`, and `campaign` read acceptance reports produced by earlier stages; they do not rerun device work. This keeps the surface deterministic and safe.
+
+`run` is the one exception and is documented as such: it attaches to a live target and executes a spec through `E6AnalysisSession`. It still adds no capability — no new hooks, no native code, no new transport — and its report keeps the same boundary as every other stage: `observed` only, loader ambiguity retained, no sample/SO/APK/report-body/dump bytes. `instance_id: "auto"` in a spec is bound from the live module list and recorded under `driver.auto_instances`, so a run always shows which library instance it used. The spec file on disk is never rewritten (the driver works on a deep copy).
 
 ## 4. Failure semantics
 
@@ -71,7 +82,11 @@ The stable CLI is a presentation/contract layer only. It does not create new evi
 ## 6. Acceptance
 
 ```powershell
-& 'D:\work\test\frida-c\build-verify-client\Scripts\python.exe' tools\check_nb_stable_surface.py --output artifacts\nb-stable-surface-acceptance.json
+# 40 checks, local only, no device
+& python tools\check_nb_stable_surface.py --output artifacts\nb-stable-surface-acceptance.json
+
+# 23 checks, live target: proves `run` really executes a spec end to end
+& python tools\check_nb_run.py --serial <serial> --output artifacts\nb-run-acceptance.json
 ```
 
-Acceptance must report `passed = true`, at least 24 checks, and no new primitive flags. Full regression remains P18 four variants, P1-core 17, E1-E12, and P17 512/512.
+`check_nb_stable_surface.py` must report `passed = true` with no new primitive flags, and must confirm the split (`nb_surface_read_only`, `live_driver_isolated`). `check_nb_run.py` must report `passed = true` with the Java and native call values observed, an all-`observed` ledger, and no sample bytes in the report. Full regression is 31 stages: P18 four variants, P1-core 17, E1-E12, F0 doctor 12 / surface 40 / run 23, F1 32, and P17 ten groups 533/533.

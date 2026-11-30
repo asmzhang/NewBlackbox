@@ -26,6 +26,14 @@ public final class ResidentRuntime {
     public static final String DESCRIPTOR = "dev.nativeengine.ResidentRuntime";
     public static final int TRANSACTION = IBinder.FIRST_CALL_TRANSACTION;
     private static final Object LOCK = new Object();
+    /**
+     * Upper bound on how many entries we will even look at in the profile's
+     * `scripts` list. This is a list-length guard, not a load promise: the
+     * engine keeps exactly one live user script (Java hook ownership), so the
+     * first entry that loads wins and the rest are recorded as "skipped".
+     */
+    private static final int MAX_DELIVERED_SCRIPT_ENTRIES = 8;
+    private static final long MAX_DELIVERED_SCRIPT_BYTES = 49152;
     private static final String ID = UUID.randomUUID().toString();
     private static final LinkedHashMap<String, JSONObject> REQUESTS = new LinkedHashMap<>();
     private static final LinkedHashMap<String, JSONObject> TASKS = new LinkedHashMap<>();
@@ -41,6 +49,13 @@ public final class ResidentRuntime {
     private static JSONObject endpoint;
     private static long lastSave, droppedEvents;
     private static final JSONArray HISTORY = new JSONArray();
+    /**
+     * Outcome of the profile-driven script delivery (files/scripts/*.js).
+     * The engine allows exactly one live user script, so the profile's list is
+     * attempted in order and the losers are recorded as "skipped", not silently
+     * dropped. Kept bounded; this is status metadata, never script content.
+     */
+    private static final JSONArray DELIVERY = new JSONArray();
     private static int hostUid = -1;
     private static java.util.function.IntSupplier callerUid = Binder::getCallingUid;
 
@@ -68,12 +83,117 @@ public final class ResidentRuntime {
                         endpoint = instrumentation.standardEndpoint();
                         synchronized (LOCK) { status = "active"; }
                         WORK.scheduleWithFixedDelay(ResidentRuntime::poll, 20, 50, TimeUnit.MILLISECONDS);
-                        if (config.has("autostart")) operation("phone", "task.start", config.getJSONObject("autostart"), null);
+                        if (config.has("autostart")) {
+                            JSONObject autostart = config.optJSONObject("autostart");
+                            if (autostart == null) recordDelivery("*", "failed", "autostart must be an object");
+                            else operation("phone", "task.start", autostart, null);
+                        }
+                        // A malformed `scripts` value must not take the whole
+                        // runtime down: the engine still has to start so the
+                        // operator can see the error and fix the profile.
+                        if (config.has("scripts")) {
+                            JSONArray scripts = config.optJSONArray("scripts");
+                            if (scripts == null) recordDelivery("*", "failed", "scripts must be an array of file names");
+                            else deliverScripts(scripts);
+                        }
                         save();
                     } catch (Throwable error) { synchronized (LOCK) { status = "failed"; lastError = error.toString(); } save(); }
                 });
             } catch (Throwable error) { status = "failed"; lastError = error.toString(); }
         }
+    }
+
+    /**
+     * Delivers the profile's `scripts` list from files/scripts/ into the engine.
+     *
+     * This is the PC-free entry point: drop a .js into the app's private
+     * files/scripts/ directory, list it in nativeengine-resident.json, and the
+     * engine loads it at startup with no UI and no keyboard. The engine keeps
+     * exactly one live user script (Java hook ownership), so entries after the
+     * first successful load are reported as "skipped" with the engine's own
+     * reason instead of being dropped silently.
+     */
+    private static void deliverScripts(JSONArray requested) {
+        int limit = Math.min(requested.length(), MAX_DELIVERED_SCRIPT_ENTRIES);
+        boolean loaded = false;
+        for (int i = 0; i < limit; i++) {
+            String name = "";
+            try {
+                Object raw = requested.opt(i);
+                if (!(raw instanceof String)) throw new IllegalArgumentException("script entry must be a string");
+                name = (String) raw;
+                if (loaded) {
+                    // Do not even try: the engine would reject it with
+                    // SCRIPT_LIMIT, and a self-inflicted error is not evidence.
+                    recordDelivery(name, "skipped", "SCRIPT_LIMIT: engine keeps one live user script");
+                    continue;
+                }
+                File file = resolveDeliveredScript(name);
+                String source = decodeDeliveredScript(file, name);
+                JSONObject task = startScript("resident", new JSONObject().put("name", name).put("source", source));
+                recordDelivery(name, "loaded", task.optString("task_id"));
+                loaded = true;
+            } catch (Throwable error) {
+                recordDelivery(name, deliveryState(error), describeDeliveryError(error));
+            }
+        }
+        if (requested.length() > limit)
+            recordDelivery("*", "rejected", "at most " + MAX_DELIVERED_SCRIPT_ENTRIES + " script entries per resident profile");
+    }
+
+    /** Bare file name only: the delivery entry must not escape files/scripts/. */
+    private static File resolveDeliveredScript(String name) {
+        if (name.isEmpty() || name.length() > 128 || name.indexOf(0) >= 0
+            || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.equals(".") || name.equals(".."))
+            throw new IllegalArgumentException("script name must be a bare file name in files/scripts");
+        File file = new File(new File(context.getFilesDir(), "scripts"), name);
+        if (!file.isFile()) throw new IllegalArgumentException("script not found: " + name);
+        if (file.length() > MAX_DELIVERED_SCRIPT_BYTES)
+            throw new IllegalArgumentException("script exceeds " + (MAX_DELIVERED_SCRIPT_BYTES / 1024) + " KiB: " + name);
+        return file;
+    }
+
+    /** Strict UTF-8: a mojibake script would hook the wrong strings, so refuse it. */
+    private static String decodeDeliveredScript(File file, String name) throws Exception {
+        byte[] bytes = Files.readAllBytes(file.toPath());
+        java.nio.charset.CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT);
+        String source = decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        if (source.isEmpty()) throw new IllegalArgumentException("script is empty: " + name);
+        if (source.indexOf(0) >= 0) throw new IllegalArgumentException("script contains NUL: " + name);
+        return source;
+    }
+
+    /**
+     * Engine rejections we expect when the profile asks for more than the engine
+     * allows. The engine signals these as {@code CODE: message} in an
+     * IllegalStateException, so classify on the leading code — matching the
+     * substring anywhere in the text would flip a real failure to "skipped"
+     * the moment a message happened to mention one of these words.
+     */
+    private static final java.util.Set<String> DELIVERY_SKIP_CODES =
+        java.util.Set.of("SCRIPT_LIMIT", "JAVA_HOOK_CONFLICT", "TASK_LIMIT");
+
+    private static String deliveryState(Throwable error) {
+        String message = error.getMessage() == null ? "" : error.getMessage();
+        int colon = message.indexOf(':');
+        String code = (colon > 0 ? message.substring(0, colon) : message).trim();
+        return DELIVERY_SKIP_CODES.contains(code) ? "skipped" : "failed";
+    }
+
+    /** Keep the class name for "failed" so a bug is distinguishable from a bad profile. */
+    private static String describeDeliveryError(Throwable error) {
+        String message = error.getMessage() == null ? "" : error.getMessage();
+        return error.getClass().getSimpleName() + ": " + message;
+    }
+
+    private static void recordDelivery(String name, String state, String detail) {
+        try {
+            JSONObject item = new JSONObject().put("name", name).put("state", state);
+            if (detail != null) item.put("detail", detail.length() > 200 ? detail.substring(0, 200) : detail);
+            synchronized (LOCK) { DELIVERY.put(item); while (DELIVERY.length() > MAX_DELIVERED_SCRIPT_ENTRIES + 4) DELIVERY.remove(0); }
+        } catch (Exception ignored) { }
     }
 
     private static String asset(String name) throws Exception {
@@ -104,6 +224,7 @@ public final class ResidentRuntime {
                     .put("context", target == null ? JSONObject.NULL : target)
                     .put("tasks", tasks).put("error", lastError == null ? JSONObject.NULL : lastError)
                     .put("java_script_id", javaScript).put("requests_retained", REQUESTS.size())
+                    .put("script_delivery", new JSONArray(DELIVERY.toString()))
                     .put("native_observer_bindings", bindings).put("events_dropped", droppedEvents)
                     .put("history", HISTORY).toString();
             } catch (Exception error) { throw new IllegalStateException(error); }

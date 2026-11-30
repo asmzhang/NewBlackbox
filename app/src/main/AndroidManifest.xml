@@ -40,7 +40,31 @@
             </intent-filter>
         </activity>
         <activity android:name=".view.list.ListActivity" />
-        <activity android:name=".view.analysis.AnalysisActivity" android:exported="false" />
+        <!--
+          PC-free entry: open or share a .js from a file manager and the script
+          workspace loads it. This is the only way to hand a script to the engine
+          without a PC or a keyboard, so it has to be exported. It stays
+          singleTop so a second delivery reuses the open activity (onNewIntent)
+          instead of stacking copies.
+        -->
+        <activity
+            android:name=".view.analysis.AnalysisActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="application/javascript" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="application/javascript" />
+            </intent-filter>
+        </activity>
         <activity android:name=".view.fake.FakeManagerActivity" />
 
         <activity

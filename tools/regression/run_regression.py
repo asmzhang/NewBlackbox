@@ -45,10 +45,11 @@ STAGES = [
     "P18-plain_unload", "P18-native_unload", "P18-reload_after", "P18-same_method",
     "P1-core",
     "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11",
-    "F0-surface", "F1-integrity", "E12",
+    "F0-surface", "F0-run", "F1-integrity", "E12",
     "P17-resident_handover", "P17-engine_session", "P17-java_service",
     "P17-resident_scripts", "P17-resident_native", "P17-resident_trace",
-    "P17-async_calls", "P17-phone_scripts", "P17-instrumentation_protocol",
+    "P17-async_calls", "P17-phone_scripts", "P17-script_delivery",
+    "P17-instrumentation_protocol",
 ]
 
 P18_VARIANTS = ["plain_unload", "native_unload", "reload_after", "same_method"]
@@ -68,6 +69,7 @@ FEATURES = [
     ("E10", "check_e10_controlled_execution.py", False),
     ("E11", "check_e11_batch_analysis.py", False),
     ("F0-surface", "check_nb_stable_surface.py", True),
+    ("F0-run", "check_nb_run.py", False),
     ("F1-integrity", "check_evidence_integrity.py", True),
 ]
 
@@ -83,6 +85,7 @@ P17_GROUPS = [
     ("P17-resident_trace", "check_resident_trace.py"),
     ("P17-async_calls", "check_async_calls.py"),
     ("P17-phone_scripts", "check_phone_scripts.py"),
+    ("P17-script_delivery", "check_script_delivery.py"),
 ]
 
 CANONICAL = {

@@ -51,6 +51,8 @@ def surface_capabilities() -> dict[str, Any]:
         "campaign": True,
         "query": True,
         "export": True,
+        "run": True,
+        "drives_device": True,
         "hooks_added": False,
         "native_code_added": False,
         "network_transport_added": False,
@@ -386,7 +388,21 @@ def main(argv: list[str] | None = None) -> int:
     export_parser = subparsers.add_parser("export", help="Export report metadata only")
     export_parser.add_argument("--report", required=True)
 
-    for name in ("bind", "call", "scope", "campaign", "capabilities", "query", "export"):
+    run_parser = subparsers.add_parser(
+        "run",
+        help="Run one AnalysisSpec against a live target (only device-touching command)",
+    )
+    run_parser.add_argument("--spec", required=True, help="Path to an E6 AnalysisSpec JSON file")
+    run_parser.add_argument("--serial", required=True)
+    run_parser.add_argument(
+        "--pid",
+        type=int,
+        default=None,
+        help="Attach to this pid instead of starting the fixture (starting it force-stops the host)",
+    )
+    run_parser.add_argument("--namespace", default="nb-run")
+
+    for name in ("bind", "call", "scope", "campaign", "capabilities", "query", "export", "run"):
         subparsers.choices[name].add_argument("--output", default=None, help="Optional JSON output path")
     query_parser.add_argument("--artifacts", default=str(artifacts_dir()))
     export_parser.add_argument("--artifacts", default=str(artifacts_dir()))
@@ -453,6 +469,13 @@ def main(argv: list[str] | None = None) -> int:
                 artifacts_dir=args.artifacts,
                 workspace_root=args.workspace_root,
             )
+        elif args.command == "run":
+            # Device transport lives in nb_run.py on purpose: this file stays
+            # free of TargetSession/start_fixture so the read-only guarantee is
+            # mechanical rather than a promise, and the acceptance check can
+            # assert the split instead of trusting a comment.
+            from nb_run import run_spec
+            payload = run_spec(args.spec, args.serial, args.pid, args.namespace)
         else:
             parser.print_help()
             return 1

@@ -35,11 +35,48 @@ def verify(serial,output):
                 if node.get('enabled')=='false':continue
                 return node
         raise AssertionError('UI missing: '+str((text,desc,resource,contains)))
+    screen=[]
+    def screen_size():
+        if not screen:
+            match=re.search(r'(\d+)x(\d+)',adb('shell','wm','size').decode())
+            screen.extend((int(match.group(1)),int(match.group(2))))
+        return screen
+    def details_text():
+        # The console lives below the fold on this page, so it must be scrolled to
+        # like a user would; a plain dump only carries what is on screen.
+        return scroll_to(adb,find,desc='分析会话详情').get('text','')
+    def swipe_page(toward_top=True):
+        # The analysis page is one ScrollView; tapping a control far down the form
+        # leaves the header off the top of the screen, so a later find() for it
+        # fails on a dump that only carries what is on screen.
+        width,height=screen_size()
+        start,end=(.3,.75) if toward_top else (.75,.3)
+        adb('shell','input','swipe',str(width//2),str(int(height*start)),
+            str(width//2),str(int(height*end)),'260')
+        time.sleep(.25)
     def tap(**query):
         try:node=find(**query)
         except AssertionError:  # a raised IME clips the page on API 29
             hide_keyboard(adb)
-            node=scroll_to(adb,find,**query)
+            # Direction is unknown, so try the top first (headers/actions live
+            # there) and fall back to scrolling down the page.
+            node=None
+            for _ in range(4):
+                swipe_page()
+                try:node=find(timeout=1,**query);break
+                except AssertionError:continue
+            if node is None:node=scroll_to(adb,find,**query)
+        # uiautomator dumps nodes that live inside a ScrollView but sit below the
+        # fold, so find() succeeds while a tap at those bounds lands off-screen.
+        # Swipe the node into the visible band first.
+        width,height=screen_size()
+        for _ in range(6):
+            left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds','')))
+            if height*.10<(top+bottom)//2<height*.90:break
+            below=(top+bottom)//2>height*.90
+            swipe_page(toward_top=not below)
+            try:node=find(timeout=1,**query)
+            except AssertionError:break
         left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds','')))
         adb('shell','input','tap',str((left+right)//2),str((top+bottom)//2))
     def check(name,value):
@@ -105,8 +142,8 @@ def verify(serial,output):
         tap(desc='加载 JS 脚本');find(contains='已加载：edited.js')
         state=until(read,lambda x:any(t['kind']=='script' and t['state']=='running' for t in x['tasks']))
         check('phone_loads_edited_raw_js',state['tasks'][-1]['started_by']=='phone' and state['tasks'][-1]['config']['source_sha256']==hashlib.sha256(edited_source.encode()).hexdigest())
-        tap(desc='查看脚本日志');find(contains='edited');check('phone_reads_send_log','42' in find(desc='分析会话详情').get('text',''))
-        tap(desc='卸载 JS 脚本');find(contains='卸载完成')
+        tap(desc='查看脚本日志');find(contains='edited');check('phone_reads_send_log','42' in details_text())
+        tap(desc='卸载 JS 脚本');find(contains='已卸载：')
         check('phone_unloads_edited_script',until(read,lambda x:x['tasks'][-1]['script_id']==0)['tasks'][-1]['state']=='stopped')
         push_local('bad.js',b'function {')
         tap(desc='刷新本地脚本');tap(desc='选择本地脚本');tap(text='bad.js');tap(desc='导入本地脚本');find(contains='已导入：bad.js')
@@ -127,7 +164,7 @@ def verify(serial,output):
         state=until(read,lambda x:x['tasks'][-1]['state']=='running' and x['tasks'][-1]['received']>=4);task=state['tasks'][-1];task_id=task['task_id']
         check('imported_source_hash_matches',task['config']['source_sha256']==hashlib.sha256(source).hexdigest())
         tap(desc='查看脚本日志');find(contains='direct-result')
-        text=find(desc='分析会话详情').get('text','');check('phone_direct_java_native_results','"java":42' in text and '"native":42' in text)
+        text=details_text();check('phone_direct_java_native_results','"java":42' in text and '"native":42' in text)
         evidence['phone_logs']=screenshot('logs')
         tap(desc='打开分析目标');find(text='纸页')
         endpoint=state['endpoint'];port=int(adb('forward','tcp:0','tcp:'+str(endpoint['port'])).strip());device=frida.get_device_manager().add_remote_device('127.0.0.1:'+str(port),token=endpoint['token'])
@@ -140,10 +177,10 @@ def verify(serial,output):
         check('original_user_script_survives_pc_disconnect',row['script_id']==task['script_id'] and row['state']=='running')
         count=row['received'];until(read,lambda x:next(t for t in x['tasks'] if t['task_id']==task_id)['received']>count)
         check('raw_hooks_continue_after_pc_disconnect',True)
-        open_phone();tap(desc='刷新分析会话');tap(desc='卸载 JS 脚本');find(contains='卸载完成')
+        open_phone();tap(desc='刷新分析会话');tap(desc='卸载 JS 脚本');find(contains='已卸载：')
         final=until(read,lambda x:next(t for t in x['tasks'] if t['task_id']==task_id)['script_id']==0)
         check('phone_unloads_original_script_after_handover',next(t for t in final['tasks'] if t['task_id']==task_id)['state']=='stopped')
-        tap(desc='查看脚本日志');check('logs_remain_after_unload','JS 日志' in find(desc='分析会话详情').get('text',''))
+        tap(desc='查看脚本日志');check('logs_remain_after_unload','JS 日志' in details_text())
         evidence['stopped']=screenshot('stopped')
         tap(desc='打开分析目标');find(text='纸页');sample=json.loads(adb('exec-out','run-as',HOST,'cat',DIRECTORY+'instrumentation-sample.json'))
         check('normal_target_results_preserved',(sample['java'],sample['native'],sample['trace_result'])==(42,42,45))

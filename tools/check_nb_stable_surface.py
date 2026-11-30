@@ -46,7 +46,8 @@ def make_checks() -> dict[str, bool]:
     check("surface_version_pinned", nb.SURFACE_VERSION == "nb-stable-surface-1.0")
     caps = nb.surface_capabilities()
     check("capabilities_has_all_commands", all(caps.get(name) is True for name in (
-        "doctor", "capabilities", "bind", "call", "scope", "campaign", "query", "export")))
+        "doctor", "capabilities", "bind", "call", "scope", "campaign", "query", "export", "run")))
+    check("capabilities_declares_live_driver", caps.get("drives_device") is True)
     check("capabilities_no_new_primitives", all(caps.get(name) is False for name in (
         "hooks_added", "native_code_added", "network_transport_added", "ui_added")))
     check("capabilities_no_external_bytes", all(caps.get(name) is True for name in (
@@ -56,7 +57,16 @@ def make_checks() -> dict[str, bool]:
     check("cli_help_exit_zero", code == 0)
     help_text = help_payload.get("stdout", "")
     check("cli_help_lists_commands", all(name in help_text for name in (
-        "doctor", "capabilities", "bind", "call", "scope", "campaign", "query", "export")))
+        "doctor", "capabilities", "bind", "call", "scope", "campaign", "query", "export", "run")))
+
+    run_help_code, run_help_payload = run_nb("run", "--help")
+    check("run_help_exit_zero", run_help_code == 0)
+    run_help_text = run_help_payload.get("stdout", "")
+    check("run_help_documents_spec_and_pid", all(
+        token in run_help_text for token in ("--spec", "--serial", "--pid")))
+
+    run_missing_code, _ = run_nb("run", "--serial", "irrelevant")
+    check("run_requires_spec", run_missing_code == 2)
 
     doctor_code, doctor_payload = run_nb("doctor")
     check("doctor_exit_zero", doctor_code == 0)
@@ -106,9 +116,17 @@ def make_checks() -> dict[str, bool]:
     check("export_rejects_missing_report", bad_code == 2)
     check("export_failure_is_structured", bad_payload.get("kind") == "SURFACE_FAILED")
 
-    check("no_module_level_device_session", not any(
-        token in (TOOLS / "nb.py").read_text(encoding="utf-8")
-        for token in ("TargetSession(", "start_fixture(", "frida.get_device_manager")))
+    # The read-only guarantee used to be "nb.py never touches a device", which
+    # also meant it could not run anything. Now the surface is split: nb.py
+    # stays read-only, and the single live driver lives in nb_run.py. Assert the
+    # split mechanically so neither side drifts.
+    device_tokens = ("TargetSession(", "start_fixture(", "frida.get_device_manager")
+    nb_source = (TOOLS / "nb.py").read_text(encoding="utf-8")
+    driver_source = (TOOLS / "nb_run.py").read_text(encoding="utf-8")
+    check("nb_surface_read_only", not any(token in nb_source for token in device_tokens))
+    check("live_driver_isolated", any(token in driver_source for token in device_tokens))
+    check("live_driver_delegates_to_e6", "E6AnalysisSession" in driver_source)
+    check("live_driver_no_new_transport", "EngineClient" not in driver_source)
     return checks
 
 

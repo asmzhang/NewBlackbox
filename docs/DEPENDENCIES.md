@@ -124,9 +124,12 @@ If debugging generated runtime issues, edit the deps source, rebuild, then run
   `BBBD58B60BAC4B7956DB0112E5C0434AFCCFDC2BD096917EB2D8FD0BC78AF9CE`; a normal
   build restored both source and generated hashes to
   `22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD`.
-- Full regression: P18 4/4 variants passed; P1-core 17/17; E1 16/16; E2 24/24;
-  E3 24/24; E4 18/18; E5 32/32; E6 27/27; E7 29/29; E8 19/19; E9 35/35;
-  E10 29/29; E11 37/37; E12 47/47; P17 9 groups **512/512**.
+- Full regression (as of the phone-entry round, 31 stages): P18 4/4 variants;
+  P1-core 17/17; E1 16/16; E2 24/24; E3 24/24; E4 18/18; E5 32/32; E6 27/27;
+  E7 29/29; E8 19/19; E9 35/35; E10 29/29; E11 39/39; E12 47/47;
+  F0 doctor 12/12, surface 40/40, run 23/23; F1 32/32; P17 10 groups **533/533**.
+  `python tools/regression/run_regression.py --serial <serial>` writes
+  `artifacts/regression-summary.json` with `failures=0`.
 - Summary report: `artifacts/final-dependency-governance-summary.json`.
 
 `work/` helper scripts are local verification aids and are intentionally not

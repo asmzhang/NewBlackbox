@@ -8,12 +8,13 @@
 PC 端（`tools/engine_session.py`、`tools/nb.py`、`resident-client.js`）只是同一协议的客户端，
 不参与执行、不接管脚本内容。UI 不做正式前端，只提供"把脚本送进去 + 看日志"的最小闭环。
 
-## 2. 三条送脚本的路径
+## 2. 四条送脚本的路径
 
-| 路径 | 控件 | 交互成本 | 适用 |
+| 路径 | 控件 / 动作 | 交互成本 | 适用 |
 |---|---|---|---|
 | 内置预设 | 下拉 `选择脚本预设` + `填入` | 2 次点击，无键盘 | 起手就要一个能跑的骨架 |
 | 本地脚本 | 下拉 `选择本地脚本` + `刷新` / `导入` | 2–3 次点击，无键盘、无系统选择器 | 反复迭代的脚本、批量灌入 |
+| 外部投递（intent） | 文件管理器/分享面板「用分析会话打开」 | 1 次点击，**无需 PC** | 把脚本从别的 App、聊天记录、下载目录直接送进来 |
 | 系统文件选择器 | `导入 JS` 按钮 | 需要浏览目录 | 一次性导入任意位置的文件 |
 
 **预设**（`AnalysisActivity.PRESET_NAMES`）：`日志心跳`、`Java 观察骨架`、`Native 导出枚举`。
@@ -31,6 +32,20 @@ adb push edited.js /data/local/tmp/edited.js
 adb shell run-as top.niunaijun.blackbox mkdir -p files/scripts
 adb shell run-as top.niunaijun.blackbox cp /data/local/tmp/edited.js files/scripts/edited.js
 ```
+
+**外部投递（`ACTION_VIEW` / `ACTION_SEND`）**：`AnalysisActivity` 是 `exported="true"` + `singleTop`，
+声明了两个 filter：
+
+| action | 匹配 | 载荷 |
+|---|---|---|
+| `android.intent.action.VIEW` | `scheme="content"` + `text/javascript`、`application/javascript` | `getData()` 指向的 URI |
+| `android.intent.action.SEND` | 同两种 mimeType | `EXTRA_STREAM` 的 URI，或 `EXTRA_TEXT` 纯文本 |
+
+这是**唯一不需要 PC 也不需要键盘**的入口：在文件管理器里点一个 `.js` 选「用分析会话打开」即可。
+投递只**填编辑器、不执行**——打开文件不等于要求把 hook 装进当前碰巧选中的目标，用户仍要点 `加载`。
+无目标时状态栏提示"先选择目标再点加载"。上限、严格 UTF-8、拒绝 NUL 与本地脚本完全一致（共用
+`decodeStrictUtf8`）；URI 一律通过 `ContentResolver.openInputStream` 读，不申请存储权限。
+诊断入口：`adb logcat -s AnalysisDelivery`（冷启动时状态行可能在屏幕外）。
 
 **系统文件选择器**：`导入 JS` 走 `ACTION_OPEN_DOCUMENT`（`*/*` + `CATEGORY_OPENABLE`），
 读到的字节按 UTF-8 解码后原样进编辑器。不同 ROM 的 picker 包名不同（AOSP `com.android.documentsui`、
@@ -51,16 +66,24 @@ GMS `com.google.android.documentsui`），因此自动化只断言"picker 起来
 
 ```
 python tools/check_phone_scripts.py --serial <serial> --output artifacts/p16-phone-scripts.json
-python tools/regression/run_regression.py --serial <serial> --only P17-phone_scripts
+python tools/check_script_delivery.py --serial <serial> --output artifacts/script-delivery-acceptance.json
+python tools/regression/run_regression.py --serial <serial> --only P17-phone_scripts P17-script_delivery
 ```
 
-当前断言 20 项，全部覆盖：同宿主编辑器、预设填入、本地导入、加载/日志/卸载、
+`check_phone_scripts.py` 20 项覆盖：同宿主编辑器、预设填入、本地导入、加载/日志/卸载、
 编译错误回显、picker 可打开、整文件字节一致、文件名一致、源码哈希一致、
 Java+Native 直调结果、PC 只读同脚本、PC 接管后手机端被拒、PC 断连后原脚本存活、
 卸载后日志仍在、普通目标结果不受影响、草稿保留。
+
+`check_script_delivery.py` 20 项覆盖投递：源码契约 11 项（exported、singleTop、两个 filter 的 mime 集合、
+不新增存储权限、48 KiB 上限与 `ResidentRuntime` 同源、严格 UTF-8、走 ContentResolver、
+投递不自动执行、接受 `EXTRA_TEXT`）+ 设备 9 项（文件投递填编辑器、填文件名、状态提示、
+**投递后未执行脚本**、超限拒绝、非法 UTF-8 拒绝、空文件拒绝、共享文本填编辑器、共享文本用占位名）。
 
 ## 5. 边界
 
 - 脚本内容不出设备；`check_phone_scripts.py` 只断言哈希与结果值，不回传脚本文本。
 - 本地脚本目录是宿主私有目录，不写外部存储，不申请存储权限。
 - 预设模板不含业务标识，避免把"能跑"误当成"已定位目标"。
+- 投递入口 `exported="true"`，任何 App 都能往编辑器塞文本；因此投递**永不自动执行**，
+  且落盘前受 48 KiB / 严格 UTF-8 / 拒 NUL 三重限制。
