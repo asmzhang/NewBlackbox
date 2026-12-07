@@ -64,6 +64,21 @@ def sdk_from_local_properties() -> str:
     return ""
 
 
+def raw_sdk_dir_line() -> str:
+    """The literal ``sdk.dir=`` line, unnormalised.
+
+    Reading it back through a slash-normalising helper hides the one defect that
+    breaks gradle: a backslash is an escape to Java's Properties parser.
+    """
+    props = ROOT / "local.properties"
+    if not props.exists():
+        return ""
+    for line in props.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.strip().startswith("sdk.dir="):
+            return line.strip()
+    return ""
+
+
 def detect_sdk(explicit: str) -> tuple[str, str]:
     """Return (path, where_it_came_from); ("", "") when nothing is installed."""
     candidates: list[tuple[str, str]] = []
@@ -123,16 +138,28 @@ def adb_devices(adb: str) -> list[str]:
 # -- repairs -----------------------------------------------------------------
 
 def write_local_properties(sdk: str) -> str:
-    """Mirror tools/build.py: gradle needs sdk.dir even when it can guess."""
+    """Write ``sdk.dir`` with forward slashes, keeping other keys.
+
+    A backslash in this file is an escape to Java's Properties parser, so
+    ``sdk.dir=D:\\Android\\Sdk`` reaches AGP as ``D:AndroidSdk`` and gradle dies
+    with "The filename, directory name, or volume label syntax is incorrect".
+    Comparing the raw text (not a slash-normalised copy) is what makes this
+    repair fire on a file that a naive writer left in the broken form.
+    """
     props = ROOT / "local.properties"
-    # Forward slashes: gradle accepts them on every platform, and they avoid a
-    # rewrite loop against whoever wrote the file last.
-    wanted = f"sdk.dir={sdk.replace(chr(92), '/')}\n"
-    current = props.read_text(encoding="utf-8", errors="replace") if props.exists() else ""
-    if current.replace("\\", "/").strip() == wanted.replace("\\", "/").strip():
+    wanted = f"sdk.dir={sdk.replace(chr(92), '/')}"
+    kept: list[str] = []
+    if props.exists():
+        for line in props.read_text(encoding="utf-8", errors="replace").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("sdk.dir"):
+                continue
+            kept.append(line.rstrip())
+    text = "\n".join([wanted] + kept) + "\n"
+    if props.exists() and props.read_text(encoding="utf-8", errors="replace") == text:
         return ""
-    props.write_text(wanted, encoding="ascii")
-    return f"local.properties -> sdk.dir={sdk}"
+    props.write_text(text, encoding="ascii", errors="replace")
+    return f"local.properties -> {wanted}"
 
 
 def ensure_venv(python: str, venv: Path, index_url: str, find_links: str = "") -> list[str]:
@@ -188,8 +215,13 @@ def collect(sdk_arg: str, venv: Path, modifying: bool, index_url: str,
         change = write_local_properties(sdk)
         if change:
             changes.append(change)
-    add("local_properties", bool(sdk) and sdk_from_local_properties().replace("\\", "/") == sdk.replace("\\", "/"),
-        f"local.properties sdk.dir={sdk_from_local_properties() or 'absent'}")
+    expected = f"sdk.dir={sdk.replace(chr(92), '/')}" if sdk else ""
+    actual = raw_sdk_dir_line()
+    local_ok = bool(sdk) and actual == expected
+    local_detail = actual or "absent"
+    if sdk and not local_ok:
+        local_detail += f" (expected {expected}; a backslash is a Properties escape)"
+    add("local_properties", local_ok, local_detail)
 
     adb = adb_on_path() or (str(Path(sdk) / "platform-tools" / "adb") if sdk else "")
     add("adb_available", bool(adb) and Path(adb).exists(), adb or "adb not found")

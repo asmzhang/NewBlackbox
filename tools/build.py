@@ -98,6 +98,27 @@ def sdk_root_or_detect(sdk_root):
     return str(sdk_root)
 
 
+def write_sdk_dir(path, sdk_root):
+    """Keep ``sdk.dir`` in the one form gradle can read.
+
+    ``local.properties`` is parsed as a Java Properties file, where a backslash
+    starts an escape: ``sdk.dir=D:\\Android\\Sdk`` reaches AGP as
+    ``D:AndroidSdk`` and the build dies with "The filename, directory name, or
+    volume label syntax is incorrect". Forward slashes are legal on Windows and
+    are what AGP writes itself, so always store that form and keep any other
+    keys the file holds.
+    """
+    wanted = f"sdk.dir={str(sdk_root).replace(chr(92), '/')}"
+    kept = []
+    if path.exists():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.strip().startswith("sdk.dir"):
+                continue
+            if line.strip():
+                kept.append(line.rstrip())
+    path.write_text("\n".join([wanted] + kept) + "\n", encoding="ascii", errors="replace")
+
+
 def find_sdk_cmake(sdk_root):
     """Return (cmake, ninja, bin_dir); prefer pinned version, else newest installed."""
     base = Path(sdk_root) / "cmake"
@@ -272,8 +293,7 @@ def main():
     env["ANDROID_SDK_ROOT"] = sdk_root
 
     local_props = PROJECT_ROOT / "local.properties"
-    if not local_props.exists():
-        local_props.write_text(f"sdk.dir={sdk_root}\n", encoding="ascii")
+    write_sdk_dir(local_props, sdk_root)
 
     if args.target != "baseline":
         run([sys.executable, "tools/bootstrap.py"], env=env)

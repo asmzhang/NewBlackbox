@@ -95,6 +95,12 @@ surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533�
   要传空载荷就用 0 字节文件，别用空字符串（`adb shell` 丢弃空参数，exit 255）。
 
 构建与依赖
+- **`local.properties` 只能用正斜杠**：它是 Java Properties 文件，`sdk.dir=D:\Android\Sdk`
+  里的反斜杠是转义符，AGP 收到的是 `D:AndroidSdk`，gradle 报
+  `The filename, directory name, or volume label syntax is incorrect`
+  （`SdkLocator.validateSdkPath` → ERROR_INVALID_NAME）。`tools/build.py` 现在无条件写
+  `sdk.dir=D:/...` 并保留文件里的其它键；`bootstrap_env.py` 用**原始行**比对
+  （`raw_sdk_dir_line()`），所以坏文件会被判失败并修好，而不是被"规范化"后蒙混过关。
 - 构建陷阱已根治：`generate-runtime.py` 每次镜像 vendored `node_modules`，
   CMake `DEPENDS` 含 deps 下的 JS；仍不要手改 `runtime-priv/`、`gumquickscript-java.h`。
 - Windows 杀软坑：`frida-c\build-verify-client\Scripts\python.exe`（venv 启动器）被腾讯电脑管家
@@ -119,6 +125,20 @@ surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533�
 - `adb pull` 截图请先 `screencap -p /sdcard/x.png` 再 pull；PowerShell `>` 重定向会写坏 PNG。
 - 验收输入基线：`tools/regression/baseline/` 快照 + `tools/baseline_reports.py` 的 `bootstrap()`
   会在缺文件时按字节补齐（绝不覆盖已有文件）。
+
+平台边界（别再重复排查）
+- **API 35（Android 15）跑不了 Java hook，这是 ART 的符号问题，不是配置或版本问题。**
+  实测：Pixel 6（sdk=35）的 `/apex/com.android.art/lib64/libart.so` 动态符号表里
+  `art::interpreter::DoCall<...>` **一个都没有**（`N3art11interpreter` 只剩
+  `UnstartedRuntime::Initialize`），而 API33 的机器导出 4 个 `interpreter6DoCall`。
+  frida 的三条正则（API≤22 / ≤33 / 34-or-apex）全匹配不到 → 抛
+  `Unable to find method invocation in ART; please file a bug`
+  （`frida-java-bridge/lib/android.js` 2182/2189，调用点在 2145 的
+  `ensureArtKnowsHowToHandleReplacementMethods`，**用到 Java replacement 就必走**）。
+  上游最新 `frida-java-bridge@7.1.0` 是同一套代码、同一句报错，所以**升级 frida 无效**。
+  结论：验收基线固定在 API33（`deps.lock` 的 `offset_spec=api33-arm64:jni16/quick24`）；
+  API35 只当"能装能启动、native 侧可用"的兼容位，要支持 Java hook 得另立研究项
+  （`art::interpreter::Execute` 不在动态符号表，需按 libart 特征码定位）。
 
 ## 6. 两条入口的边界（别混用）
 
