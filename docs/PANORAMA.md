@@ -1,7 +1,7 @@
-# 全景与交接（2026-11-30 定格）
+# 全景与交接（2026-12 定格）
 
-本轮阶段：手机端入口收尾（2026-11-30）——`nb.py run` 实时驱动 + 外部 intent 投递 +
-resident `scripts` 边界修复；上一轮为 F1 证据完整性与可重放（2026-11-28）。
+本轮阶段：F2 只读内存内省（2026-12）——dump_read_only 能力迁移 + 有界只读读取；
+上一轮为手机端入口收尾（2026-11-30）。
 项目定位：真机全栈可编程动态分析工作台——保留 unidbg 的直接调用/Hook/Trace 原语，
 把执行环境换成真实 Android/ART 进程，覆盖 Java↔ART↔native↔SO↔运行时事件完整链。
 接口形态为 CLI/JSON/Markdown/RPC（unidbg 风格），不做正式 UI；样本/SO/APK/报告正文/内存
@@ -50,6 +50,7 @@ frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
 | 依赖治理 | 生成物单源自动再生（generate-runtime.py/CMake DEPENDS）+ deps.lock + nb doctor | ddf8960 + 92554433 | doctor 12/12 + 毒化重生成证明 |
 | F0 | 稳定引擎表面：nb.py doctor/capabilities/bind/call/scope/campaign/query/export/**run** | a757aad + 本轮 | surface 40/40 + run 23/23 |
 | F1 | 证据完整性与可重放：digest/verify/index/replay（sidecar、篡改检测、plan_hash 对账） | 7e1716b | 32/32 |
+| F2 | 只读内存内省：模块/符号锚定的有界只读读取，dump_unsupported→dump_read_only，零写入、字节不出本机 | 本轮 | 48/48 |
 | 手机端入口 | 外部投递（ACTION_VIEW/SEND，只填不执行）+ 本地脚本/预设 + resident `scripts` | 本轮 | 投递 20/20 + 工作区 20/20 |
 | 环境自愈 | `tools/bootstrap_env.py`：SDK 发现 + 自动写 `local.properties` + venv + frida 钉版本（回归阶段 F0-env） | 本轮 | env 10/10 |
 
@@ -85,7 +86,10 @@ python tools\evidence_integrity.py digest/verify/index/replay
   死条目可容忍，无机器码回写）。
 - 不支持且显式拒绝：硬取消、信号隔离、内存回滚、dump 字节外发（E10/E11 验收覆盖）。
 - loader identity unknown 时 join 强度保持 partial，不升级为完整链。
-- F 系列未做：F2 只读内存内省（P1）、F3 启动期覆盖扩展（P2）、F4 跨进程/IPC 观察（P3）；
+- F2 已做只读内存内省（`tools/f2_memory_introspection.py`）：模块/符号锚定的有界只读
+  读取（≤4096 字节/次），能力声明 dump_read_only，零写入（机械 grep 强制），读取字节
+  只落 sha256+长度元数据、不出本机；不做地址空间扫描与批量 dump。
+- F 系列未做：F3 启动期覆盖扩展（P2）、F4 跨进程/IPC 观察（P3）；
   E13 正式 UI 继续后置（仅用户明确要求时启动）。手机端已有"JS 脚本 / 观察预设"工作区，
   并内置 3 个通用脚本预设（日志心跳 / Java 观察骨架 / Native 导出枚举）可一键填入编辑器；
   预设不含任何业务包名/类名/SO 名，仅减少手工输入，不改变能力边界。
@@ -114,7 +118,6 @@ python tools\evidence_integrity.py digest/verify/index/replay
 
 | 优先级 | 工作 | 完成条件 |
 |---|---|---|
-| F2（下一） | 只读内存内省：能力探测 + 只读读取边界，不落 dump 字节 | capabilities + 只读验收，回归全绿 |
-| F3 | 启动期覆盖扩展（更早边界/壳阶段观察） | 新边界证据 + 回归全绿 |
+| F3（下一） | 启动期覆盖扩展（更早边界/壳阶段观察） | 新边界证据 + 回归全绿 |
 | F4 | 跨进程/IPC 观察 | 同上 |
 | E13 | 正式 UI | 仅用户明确要求时启动 |

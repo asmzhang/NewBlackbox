@@ -61,6 +61,15 @@ def surface_capabilities() -> dict[str, Any]:
         "no_report_body_export": True,
         "no_memory_dump_bytes": True,
         "local_only": True,
+        # F2: read-only memory introspection. The dump capability migrated from
+        # dump_unsupported (E11 probe over a session without a memory primitive)
+        # to dump_read_only: tools/f2_memory_introspection.py exposes bounded,
+        # module/symbol-anchored read_memory primitives with zero writes, and
+        # read bytes are reduced to sha256+length before any report or export.
+        "dump_capability": "dump_read_only",
+        "memory_read_primitives": ["list_modules", "module_ranges", "read_memory", "read_symbol"],
+        "memory_writes": False,
+        "memory_bytes_local_only": True,
     }
 
 

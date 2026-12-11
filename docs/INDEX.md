@@ -63,6 +63,7 @@
 | [E12_LOCAL_WORKBENCH.md](E12_LOCAL_WORKBENCH.md) | 现行 | 本地工作台：索引/查询/导航/导出 |
 | [STABLE_ENGINE_SURFACE.md](STABLE_ENGINE_SURFACE.md) | 现行 | F0 稳定引擎表面（nb.py 9 命令契约；只有 `run` 连设备） |
 | [EVIDENCE_INTEGRITY.md](EVIDENCE_INTEGRITY.md) | 现行 | F1 证据完整性与确定性重放 |
+| [F2_MEMORY_INTROSPECTION.md](F2_MEMORY_INTROSPECTION.md) | 现行 | F2 只读内存内省（dump_read_only；零写入、字节不出本机） |
 
 ## 4. 目标与验证资产
 
