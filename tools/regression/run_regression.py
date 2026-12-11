@@ -13,7 +13,7 @@ Usage:
 Stage table (counts are the per-stage check totals):
   F0-doctor(12) -> P18 x4 -> P1-core(17) E1(16) E2(24) E3(24) E4(18) E5(32)
   E6(27) E7(29) E8(19) E9(35) E10(29) E11(39) F0-surface(33) F1-integrity(32)
-  -> E12(47) -> P17 nine groups (22/26/101/61/45/158/69/19/11 = 512)
+  F2-introspection(48) -> E12(47) -> P17 nine groups (22/26/101/61/45/158/69/19/11 = 512)
 
 Notes:
   * Defaults to the only attached device instead of a hard-coded serial.
@@ -46,7 +46,7 @@ STAGES = [
     "P18-plain_unload", "P18-native_unload", "P18-reload_after", "P18-same_method",
     "P1-core",
     "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11",
-    "F0-surface", "F0-run", "F1-integrity", "E12",
+    "F0-surface", "F0-run", "F1-integrity", "F2-introspection", "E12",
     "P17-resident_handover", "P17-engine_session", "P17-java_service",
     "P17-resident_scripts", "P17-resident_native", "P17-resident_trace",
     "P17-async_calls", "P17-phone_scripts", "P17-script_delivery",
@@ -72,6 +72,7 @@ FEATURES = [
     ("F0-surface", "check_nb_stable_surface.py", True),
     ("F0-run", "check_nb_run.py", False),
     ("F1-integrity", "check_evidence_integrity.py", True),
+    ("F2-introspection", "check_f2_memory_introspection.py", False),
 ]
 
 # E12 indexes everything in artifacts/, so it runs after the P17 groups below.
@@ -102,6 +103,7 @@ CANONICAL = {
     "E9": "e9-generalization-matrix-acceptance.json",
     "E10": "e10-controlled-execution-acceptance.json",
     "E11": "e11-batch-analysis-acceptance.json",
+    "F2-introspection": "f2-memory-introspection-acceptance.json",
 }
 
 
@@ -139,11 +141,16 @@ def fetch_python(explicit: str) -> str:
     return sys.executable
 
 
-def read_passed(path: Path) -> bool:
+def read_report(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8")).get("passed") is True
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def read_passed(path: Path) -> bool:
+    return read_report(path).get("passed") is True
 
 
 def run(cmd: list[str], timeout: int) -> int:
@@ -171,16 +178,23 @@ class Run:
         return not self.only or label in self.only
 
     def record(self, label: str, code: int, report: Path) -> None:
-        ok = code == 0
-        if ok and report and report.exists() and not read_passed(report):
-            ok = False
-        print(f"  exit={code} passed={1 if ok else 0}", flush=True)
-        if not ok:
+        data = read_report(report)
+        ok = code == 0 and data.get("passed") is True
+        # xfail: the driver states the failure is a known upstream limitation
+        # (frida cannot replace one method from several scripts); keep the
+        # evidence but do not fail the suite on it.
+        expected = (not ok) and data.get("xfail") is True
+        status = "pass" if ok else ("xfail" if expected else "fail")
+        print(f"  exit={code} passed={1 if ok else 0}" +
+              (" xfail=1" if expected else ""), flush=True)
+        if status == "fail":
             self.failures.append(label)
         self.stages.append({
             "stage": label,
             "exit": code,
             "passed": ok,
+            "status": status,
+            "note": data.get("upstream_limitation", "") if expected else "",
             "report": str(report.relative_to(ROOT)) if report else "",
         })
 
