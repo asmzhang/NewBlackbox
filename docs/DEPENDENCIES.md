@@ -5,137 +5,135 @@
 - **Main project**: `D:\work\test\NewBlackbox`
   - Product, engine, tools, docs, acceptance reports and commits live here.
   - Stable surface entry point: `tools/nb.py`.
-- **Runtime/build dependency**: `D:\work\test\frida-c`
-  - Supplies the Android Gadget/GumJS runtime and the patched `frida-java-bridge`
-    owner implementation required by P18.
-  - It is a normal component dependency pinned by commit in `deps.lock`.
+- **Runtime/build dependency**: `D:\work\test\frida-c` (branch `stock-6.3.9`)
+  - Supplies the Android Gadget/GumJS runtime.
+  - Ships `frida-java-bridge@6.3.9` **exactly as published on npm** — no fork patch.
+  - Pinned by commit in `deps.lock`.
 - **Historical task entry only**: `C:\Users\Administrator\Documents\Codex\2026-11-24\unidbg-xa0-x20-x20`
 
 This plan deliberately does **not** introduce a git submodule and does **not**
-copy the dependency source into a patch directory. Those approaches would
-reintroduce two sources of truth or require applying external patches by hand.
+maintain a patch series for the dependency. A previous attempt patched
+`android.js` to add a process-wide Java Bridge owner (the "P18" fix); it was
+retired because the same failures reproduce on the official Frida 16.7.19
+server. Upstream does not support replacing one method from multiple scripts.
+Current facts: [`UPSTREAM_MULTI_SCRIPT_LIMIT.md`](UPSTREAM_MULTI_SCRIPT_LIMIT.md).
 
 ## 2. Govern build derivatives, not repository boundaries
 
-The previous failure mode was not “two repositories” by itself. It was that
-generated derivatives were being hand-maintained:
+The failure mode to avoid is hand-maintained generated files:
 
 - `artifacts/instrumentation-standard-arm64/_engine/bindings/gumjs/runtime-priv/node_modules/.../android.js`
 - `artifacts/instrumentation-standard-arm64/_engine/bindings/gumjs/runtime-priv/out-qjs/java.js`
 - `artifacts/instrumentation-standard-arm64/_engine/bindings/gumjs/gumquickscript-java.h`
 
-These are **build outputs**, not source. They are regenerated from the single
-source file:
-
-- `D:\work\test\frida-c\deps\npm-gumjs-runtime\node_modules\frida-java-bridge\lib\android.js`
+These are **build outputs**, regenerated from the npm source in
+`frida-c/deps/npm-gumjs-runtime/node_modules/frida-java-bridge/lib/android.js`
+plus one deliberate, documented overlay.
 
 ### Build-chain contract
 
-`frida-c` was changed so that:
+`frida-c` guarantees:
 
 1. `generate-runtime.py` mirrors the vendored `node_modules` tree into
-   `runtime-priv/node_modules` on every generation, instead of skipping the copy
-   when a stale `frida-compile` shim already exists.
-2. `subprojects/frida-gum/bindings/gumjs/CMakeLists.txt` adds the vendored JS
-   files (including `frida-java-bridge/lib/android.js`) to the custom command
-   `DEPENDS`.
+   `runtime-priv/node_modules` on every generation (no stale `frida-compile`
+   shim shortcut).
+2. The same script overlays a **20-line ARM32 tolerance patch** on `android.js`
+   (a `try/catch` around `Instruction.parse` and `ThumbRelocator.readOne`, so
+   padding after `noreturn` on API 33+ arm32 no longer aborts block recompiles).
+   This is why the generated copy intentionally differs from the npm source.
+3. `subprojects/frida-gum/bindings/gumjs/CMakeLists.txt` lists the vendored JS
+   files in the custom command `DEPENDS`.
 
-Consequence: touching or editing the deps `android.js` makes a normal build
-regenerate `runtime-priv/` and `gumquickscript-java.h`. Manual syncing is no
-longer part of the workflow.
-
-Verified with a poison test:
-
-- Generated `android.js` was poisoned to
-  `BBBD58B60BAC4B7956DB0112E5C0434AFCCFDC2BD096917EB2D8FD0BC78AF9CE`.
-- A normal `python tools/build.py --instrumentation --standard-gadget --probe --control --target engine`
-  regenerated it.
-- Source and generated hashes both returned to
-  `22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD`.
+Consequence: a normal build regenerates `runtime-priv/` and
+`gumquickscript-java.h`; never hand-edit them.
 
 ## 3. deps.lock
 
 `D:\work\test\NewBlackbox\deps.lock` pins:
 
-- `frida_c.commit`: the exact dependency commit that provides the runtime and
-  build-chain contract.
-- `runtime_source.android_js_path` and `runtime_source.sha256`: the single source
-  for the patched Java Bridge runtime.
+- `frida_c.commit` / `frida_c.branch`: the dependency commit and branch
+  (`stock-6.3.9`).
+- `runtime_source.sha256`: hash of the npm source `android.js`.
+  Current value: `5F3CA540…C8F615` (npm 6.3.9, unmodified).
+- `runtime_source.patch_series`: `none`, with the reason spelled out.
+- `generated_hashes.android_js_normalized`: hash of the generated derivative
+  **after the overlay and with line endings normalized** (`DD97B319…74FD2E`),
+  pinned separately from the source hash.
 - `offset_spec`: `api33-arm64:jni16/quick24`.
-- generated derivative paths.
-- required exported symbols and generated markers.
-- canonical build command.
+- Generated derivative paths (`android.js`, `java.js`, `java_qjs`,
+  `gumquickscript_java_h`, `instrumentation_so`).
+- Required exported symbols (`engine_jbs_*`) and generated markers.
+- Canonical build command.
 
 The lock is machine-readable metadata, not a source mirror and not a patch set.
 
 ## 4. nb doctor
 
-`tools/nb.py doctor` validates the local contract:
+`tools/nb.py doctor` validates the local contract (12 checks):
 
 - `deps.lock` parses and has required fields.
-- `frida-c` is at the pinned HEAD and its worktree is clean.
-- Source `android.js` hash matches the lock.
-- Generated `android.js` hash matches the source.
+- `frida-c` is at the pinned HEAD and its worktree is clean (untracked scratch
+  under `work/`, `tests/`, `__pycache__/` is gitignored).
+- Source `android.js` hash matches `runtime_source.sha256`.
+- Generated `android.js` EOL-normalized hash matches
+  `generated_hashes.android_js_normalized` (it is **not** expected to equal the
+  source, because of the ARM32 overlay).
 - Required generated derivatives exist and are at least as new as the source.
-- Generated `java.js` contains the P18 markers:
-  `engine_jbs_data`, `engine_jbs_fail`,
-  `delete_replacement_method_if_owner`,
-  `refusing to install client hooks`, `dlsym`.
-- The instrumentation SO and `exports.map` contain the required
-  `engine_jbs_*` symbols.
-
-Example:
+- Generated `java.js` contains the runtime markers
+  `artQuickToInterpreterBridge`, `replacedMethods`,
+  `Unable to find method invocation in ART` (literal strings that survive the
+  bundle's identifier mangling).
+- The instrumentation SO and `exports.map` contain the `engine_jbs_*` symbols.
 
 ```powershell
-& 'D:\work\test\frida-c\build-verify-client\Scripts\python.exe' `
+& 'D:\work\test\NewBlackbox\.venv\Scripts\python.exe' `
   'D:\work\test\NewBlackbox\tools\nb.py' doctor `
   --workspace 'D:\work\test\NewBlackbox' `
   --output 'D:\work\test\NewBlackbox\artifacts\nb-doctor-baseline.json'
 ```
 
-Expected exit code: `0` on PASS, `2` on FAIL.
-
-Tamper tests are expected to fail cleanly:
-
-- changing `runtime_source.sha256` in a temporary lock → FAIL on source hash;
-- changing `frida_c.commit` in a temporary lock → FAIL on HEAD.
+Expected exit code: `0` on PASS, `2` on FAIL. Tamper tests (wrong
+`runtime_source.sha256`, wrong `frida_c.commit`) must fail cleanly.
 
 ## 5. Build command
 
+The four flags are a set; dropping any one produces a plausible-looking build
+that cannot pass the acceptance stages:
+
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-python tools/build.py `
-  -Instrumentation -StandardGadget -Probe -Control `
-  -Target engine -SdkRoot 'D:\platform\Android\Sdk'
+<base-python> tools\build.py --target engine --instrumentation --standard-gadget --probe --control
 ```
 
-Do not hand-edit generated `runtime-priv/` files or `gumquickscript-java.h`.
-If debugging generated runtime issues, edit the deps source, rebuild, then run
-`nb doctor`.
+- without `--probe --control`: the fixture never writes a probe report
+  (`probe_requested:false`), and every stage dies with
+  `Fresh fixture did not initialize`;
+- without `--instrumentation --standard-gadget`: no `libfrida-gadget` is mapped
+  into the fixture, resident tasks never start, and P18 reports
+  `resident state never matched pid`;
+- `--standard-gadget` requires `--instrumentation` (asserted in `build.py`).
+
+Use the base interpreter, not the verify venv, on this machine: the endpoint
+security product blocks the venv launcher when it spawns Java (see HANDOVER §5).
 
 ## 6. Measured results
 
-- `tools/nb.py doctor` on the consistent state: **PASS**, 12/12 checks, exit 0.
-- Tamper lock with wrong `runtime_source.sha256`: **FAIL**, exit 2, fails
-  `source_android_js_hash` and `generated_android_js_matches_source`.
-- Tamper lock with wrong `frida_c.commit`: **FAIL**, exit 2, fails
-  `frida_c_head`.
-- Single-source regeneration poison test: generated `android.js` was poisoned to
-  `BBBD58B60BAC4B7956DB0112E5C0434AFCCFDC2BD096917EB2D8FD0BC78AF9CE`; a normal
-  build restored both source and generated hashes to
-  `22ABDE9C3B1F458C0336AA14A02BA233AFEB8A3E0A43D07FBB339850AFC36DCD`.
-- Full regression (as of the phone-entry round, 32 stages): P18 4/4 variants;
-  P1-core 17/17; E1 16/16; E2 24/24; E3 24/24; E4 18/18; E5 32/32; E6 27/27;
-  E7 29/29; E8 19/19; E9 35/35; E10 29/29; E11 39/39; E12 47/47;
-  F0 env 10/10, doctor 12/12, surface 40/40, run 23/23; F1 32/32; P17 10 groups
-  **533/533**.
-  `python tools/regression/run_regression.py --serial <serial>` writes
-  `artifacts/regression-summary.json` with `failures=0`.
+- 2026-12-11, stock 6.3.9 baseline: `tools/nb.py doctor` → **PASS**, 12/12,
+  exit 0 (`frida_c_head` = `79398ac8`, source `5F3CA540…`, generated
+  `DD97B319…`).
+- Tamper lock with a wrong source hash → FAIL (`source_android_js_hash`,
+  `generated_android_js_hash`); wrong `frida_c.commit` → FAIL (`frida_c_head`).
+- Poison test (historically): poisoning the generated `android.js` and running a
+  normal build restored the derivative. The equivalent check now is the pinned
+  `generated_hashes.android_js_normalized` value.
+- Full regression: 33 stages, criterion `artifacts/regression-summary.json` →
+  `failures=[]` / `allpass=true`. Two P18 stages are intentional xfail (upstream
+  multi-script limit); they count as passing but keep `passed=false`, so read
+  `status`, not `passed`.
 - Machine preparation is executable, not documented-only: `tools/bootstrap_env.py`
   discovers the SDK, writes `local.properties`, creates the verify venv and pins
   `frida==16.7.19`; `tools/build.py` performs the same SDK discovery on its own.
   Stage `F0-env` runs the read-only variant (`--check`) on every regression pass.
 - Summary report: `artifacts/final-dependency-governance-summary.json`.
 
-`work/` helper scripts are local verification aids and are intentionally not
-committed when ignored by git.
+Local forensics material (`frida-c/work/`, downloaded blobs, probe scripts) is
+scratch: it is gitignored and never part of the build.

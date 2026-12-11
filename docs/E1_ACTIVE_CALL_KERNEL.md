@@ -82,7 +82,7 @@ E1 只增加：类型化规格、批量/预算、账本回写、失效语义、�
 ## 5. 明确不做
 
 - 不做完整 debugger（断点/单步/任意内存）。
-- 不改变 P18 owner / keeper 结构。
+- 不改变 Java Bridge 的既有语义（现为 npm 6.3.9 原样；多脚本替换限制见 UPSTREAM_MULTI_SCRIPT_LIMIT.md）。
 - 不碰用户业务样本，只用自建 fixture 与标准库做验证。
 - 不做正式 UI；UI 永久后置为可选增强。
 - 不 commit 他人仓库，不外发样本/so。
@@ -122,7 +122,7 @@ E1 只增加：类型化规格、批量/预算、账本回写、失效语义、�
 
 ### 7.2 边界
 
-- E1 是编排层，不新增 hook、不改 native engine、不碰 P18 owner/keeper。
+- E1 是编排层，不新增 hook、不改 native engine、不改 Java Bridge（npm 6.3.9 原样）。
 - 类型白名单只包含已验证类型；复杂对象/数组/字符串编码留待后续 capability extension。
 - 账本中的 `call_invalidation` 是资源释放 tombstone，不表示所有历史结果被删除；E0 仍 append-only。
 - UI 仍后置；默认编程接口是 CLI/JSON/Markdown/RPC。

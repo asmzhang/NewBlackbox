@@ -183,6 +183,10 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest().upper()
 
 
+def sha256_bytes(blob: bytes) -> str:
+    return hashlib.sha256(blob).hexdigest().upper()
+
+
 def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
@@ -277,15 +281,25 @@ def doctor(workspace: Path, lock_path: Path) -> dict[str, Any]:
     generated_android = generated.get("android_js")
     try:
         assert generated_android is not None
-        actual_generated_hash = sha256_file(generated_android)
+        # The generation chain rewrites line endings (CRLF on Windows, LF in the npm
+        # tarball) and overlays the ARM32 tolerance patch from generate-runtime.py, so
+        # the generated copy is pinned by its own EOL-normalized hash instead of being
+        # compared byte-for-byte with the npm source.
+        actual_generated_hash = sha256_bytes(generated_android.read_bytes().replace(b"\r\n", b"\n"))
+        expected_generated_hash = str(lock.get("generated_hashes", {}).get("android_js_normalized", "")).upper()
         add_check(
             checks,
-            "generated_android_js_matches_source",
-            actual_generated_hash == expected_source_hash,
-            {"expected": expected_source_hash, "actual": actual_generated_hash},
+            "generated_android_js_hash",
+            bool(expected_generated_hash) and actual_generated_hash == expected_generated_hash,
+            {
+                "expected": expected_generated_hash,
+                "actual": actual_generated_hash,
+                "comparison": "eol_normalized",
+                "source_sha256": expected_source_hash,
+            },
         )
     except Exception as exc:
-        add_check(checks, "generated_android_js_matches_source", False, f"{type(exc).__name__}: {exc}")
+        add_check(checks, "generated_android_js_hash", False, f"{type(exc).__name__}: {exc}")
 
     try:
         required_generated = ["android_js", "java_js", "gumquickscript_java_h", "instrumentation_so"]

@@ -1,5 +1,11 @@
 # P18 最终修复固化（Java Hook 生命周期 / 进程级共享 Java Bridge owner）
 
+> **状态：历史（2026-12-11 退役）**。本文描述的 owner/client 补丁已从仓库移除，`frida-java-bridge`
+> 回到 npm 6.3.9 原样。原因：同一套崩溃在**官方 16.7.19 server** 上完整复现——上游本来就
+> 不支持"一个方法被多个脚本替换"，补丁只是把失败模式换成另一种。现行结论、实测证据与 xfail
+> 口径见 [`UPSTREAM_MULTI_SCRIPT_LIMIT.md`](UPSTREAM_MULTI_SCRIPT_LIMIT.md)；构建契约见
+> [`DEPENDENCIES.md`](DEPENDENCIES.md)。本文件保留作根因与术语考古。
+
 > 本地固化文档，不提交任何仓库（新仓库 frida-c 与 NewBlackbox 均为他人/本地工作树）。
 > 日期：2026-11-26。设备：3e6f1443（Redmi marble，Android 13 / API 33 / arm64）。
 

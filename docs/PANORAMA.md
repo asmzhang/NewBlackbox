@@ -1,4 +1,4 @@
-# 全景与交接（2026-12 定格）
+# 全景与交接（2026-12-11 更新：stock 6.3.9 基线）
 
 本轮阶段：F2 只读内存内省（2026-12）——dump_read_only 能力迁移 + 有界只读读取；
 上一轮为手机端入口收尾（2026-11-30）。
@@ -16,12 +16,13 @@ dump 不出本机。
 ```text
 NewBlackbox（主项目，github.com/asmzhang/NewBlackbox，**工作分支 asmzhang**——克隆用 `-b asmzhang`，origin/main 仅同内容镜像）
   ├─ 引擎宿主 App（Bcore/NewBlackbox）+ engine-core 库 + engine-fixture 验证目标
-  ├─ native-instrumentation：libengine_instrumentation.so（bridge.c/standard-gadget.c + P18 owner）
+  ├─ native-instrumentation：libengine_instrumentation.so（bridge.c/standard-gadget.c）
   ├─ tools/：nb.py 统一 CLI、E0–E12 各阶段内核与验收、evidence_integrity.py
   ├─ docs/：49 篇文档（P9–P17、P18、E0–E12、F0、F1、JS_WORKSPACE、DEPENDENCIES、PANORAMA、HANDOVER…）
   └─ deps.lock：frida-c 提交/源 hash/offset_spec/生成物/导出符号 的锁定契约
-frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
-  └─ 自包含：vendored deps（含改过的 frida-java-bridge android.js）随仓库走，clone 即可构建
+frida-c（运行时构建依赖，github.com/asmzhang/frida-c，分支 stock-6.3.9）
+  └─ 自包含：vendored deps 随仓库走（frida-java-bridge 为 npm 6.3.9 原样；
+     generate-runtime.py 生成时叠加 20 行 ARM32 容错，见 DEPENDENCIES.md）
 ```
 
 两仓库必须保持并列目录（NewBlackbox 旁放 frida-c），deps.lock 以 `../frida-c` 相对路径引用。
@@ -31,7 +32,8 @@ frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
 | 阶段 | 内容 | 提交 | 验收 |
 |---|---|---|---|
 | P9–P17 | 驻留引擎闭环：统一任务/Java 调用/异步寿命/驻留观察/Trace/JS 入口/代码收敛 | 含于 0cf61e4 | 各 P 文档 |
-| P18 | Java Bridge 多实例 ART 补丁恢复冲突修复：进程级唯一 owner + 永驻 keeper + 客户端共享表 + 原子 compare-delete | ae706ee4 + 92554433 (frida-c) | 四变体 + 回归全绿 |
+| P18 | **收敛为上游事实**：一个方法不能被多个脚本替换，官方 16.7.19 server 同样崩；owner 补丁退役，`frida-java-bridge` 回到 npm 6.3.9 原样 | 11560da（stock 钉版）+ 9b987a5（xfail 记录） | 文档 `UPSTREAM_MULTI_SCRIPT_LIMIT.md`；plain/native 两变体 pass，reload/same_method 为有意 xfail |
+| P22 | ART 预热窗口：realm 在早期挂载被判死时重试（500ms×60，按指纹识别） | fd8fe37 | Pixel 6 探针 RESULT 52 复现两次 |
 | P1-core | 声明→地址→SO 实例绑定（native_bindings，jniCodeOffset=16/quickCodeOffset=24 固定 API33 arm64） | 含于 0cf61e4 | 17/17 |
 | P2-core-a/b | before_create_application 模块观察 + 真实 JNI RegisterNatives 捕获（JNIEnv vtable 槽 215） | 含于 0cf61e4 | 9/9 |
 | E0 | 证据账本（observed/inferred/unknown 语义，不升级伪造） | 含于 0cf61e4 | 随各阶段 |
@@ -54,9 +56,10 @@ frida-c（运行时构建依赖，github.com/asmzhang/frida-c，main）
 | 手机端入口 | 外部投递（ACTION_VIEW/SEND，只填不执行）+ 本地脚本/预设 + resident `scripts` | 本轮 | 投递 20/20 + 工作区 20/20 |
 | 环境自愈 | `tools/bootstrap_env.py`：SDK 发现 + 自动写 `local.properties` + venv + frida 钉版本（回归阶段 F0-env） | 本轮 | env 10/10 |
 
-全量回归定格（32 阶段，`tools/regression/run_regression.py` 报告
-`artifacts/regression-summary.json` → `failures=0`）：P18 四变体、P1-core 17、E1–E12、
-F0 env 10 / doctor 12 / surface 40 / run 23、F1 32、P17 十组 533/533。
+全量回归（**33 阶段**，`tools/regression/run_regression.py` 报告
+`artifacts/regression-summary.json` → `failures=[]` / `allpass=true`）：F0 env/doctor/surface/run、
+P18 四变体（两个有意 xfail）、P1-core、E1–E12、F1、F2、P17 十组。
+xfail 在报告里仍是 `passed=false`，判据看 `status` 字段。
 新机不需要手工编辑任何文件：`python tools/bootstrap_env.py` 备好环境，
 `tools/build.py` 自己发现 SDK 并写回 `local.properties`。
 
@@ -81,9 +84,12 @@ python tools\evidence_integrity.py digest/verify/index/replay
 
 ## 能力边界（如实记录）
 
-- 已验证设备范围：小米 Android 13、ARM64、4 KiB 页（offset_spec `api33-arm64:jni16/quick24`）。
-- P18 之后多脚本 Java Hook 共存/卸载顺序不再互踩；同方法多链 last-set-wins，hook 移除受限（共享表
-  死条目可容忍，无机器码回写）。
+- 已验证设备范围：小米 Android 13、ARM64、4 KiB 页（offset_spec `api33-arm64:jni16/quick24`）；
+  Pixel 6（API 35）能装能启动、native 侧可用，但 Java hook 不可用（libart 无 `DoCall` 动态符号，
+  P22 的重试只对 API 33 的预热抖动有效）。
+- 多脚本 Java Hook：**不支持**（上游限制，非本项目缺陷）。卸载任一脚本会还原共享 ART 入口，
+  同方法双挂会栈溢出；两个变体在回归里是 xfail，证据与官方对照见
+  `docs/UPSTREAM_MULTI_SCRIPT_LIMIT.md`。
 - 不支持且显式拒绝：硬取消、信号隔离、内存回滚、dump 字节外发（E10/E11 验收覆盖）。
 - loader identity unknown 时 join 强度保持 partial，不升级为完整链。
 - F2 已做只读内存内省（`tools/f2_memory_introspection.py`）：模块/符号锚定的有界只读
@@ -104,15 +110,15 @@ python tools\evidence_integrity.py digest/verify/index/replay
 |---|---|
 | 加载 ELF、解析符号、调用函数 | 实际 linker 环境、具体实例、明确 ABI（E1/E4） |
 | VM/JNI、Java 对象和方法调用 | 真实 ART/ClassLoader + 受管理对象句柄（E1） |
-| Hook Java/Native 函数 | 同一 Gum/Java Bridge/Interceptor + P18 owner（多脚本共存） |
+| Hook Java/Native 函数 | 同一 Gum/Java Bridge/Interceptor；一个方法只允许一个脚本替换（上游限制，xfail 记录） |
 | 指令、调用、访存 Trace | Stalker 有界范围 + call_id 关联（E2/E3/E5） |
 | 快照、可重复执行 | plan_hash + 证据 digest/verify/replay（E7/F1） |
 | 寄存器、断点、执行控制 | 协作取消/边界隔离已验收；硬取消/断点属显式 UNSUPPORTED（E10） |
 
 ## 换机交接
 
-见 HANDOVER.md：git 已全部推送（两仓库工作区干净），新机按清单重建 venv/SDK/设备环境后
-用 `python tools\nb.py doctor` 验证依赖契约即可恢复全部能力。
+见 HANDOVER.md：两仓库均已推送（NewBlackbox `a85ec73`、frida-c `stock-6.3.9`），新机按清单重建
+venv/SDK/设备环境后用 `python tools\nb.py doctor`（12/12）验证依赖契约，再跑 33 阶段回归。
 
 ## 后续优先级
 

@@ -19,7 +19,7 @@ NewBlackbox（主仓库，asmzhang 分支）
 ├── docs/                   文档（裁决层 = INDEX.md）
 └── artifacts/              本地产物（gitignored；验收/回归 JSON 在这里）
 frida-c（兄弟仓，运行时依赖）
-├── deps/npm-gumjs-runtime/ vendored frida-java-bridge（P18 owner 补丁唯一源）
+├── deps/npm-gumjs-runtime/ vendored frida-java-bridge（npm 6.3.9 原样，无补丁）
 └── subprojects/frida-gum/  构建链（generate-runtime.py 自动再生 runtime-priv）
 ```
 

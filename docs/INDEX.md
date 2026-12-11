@@ -9,7 +9,7 @@
 | 文档 | 状态 | 一句话 |
 |---|---|---|
 | 根目录 [`README.md`](../README.md) | 现行 | **项目描述**：这是什么、两种驱动方式（PC 主 / 手机辅）、能做什么与不做什么、五分钟上手 |
-| [PANORAMA.md](PANORAMA.md) | 现行 | 全景与交割定格（2026-11-30，阶段表+提交哈希+能力边界） |
+| [PANORAMA.md](PANORAMA.md) | 现行 | 全景与交割定格（2026-12-11：stock 6.3.9 基线、上游多脚本限制、阶段表与能力边界） |
 | [HANDOVER.md](HANDOVER.md) | 现行 | 换机交接清单（git/克隆/环境自愈/基线数字/坑位/入口边界） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 现行 | 仓库分层、入口分裂决策表、数据流（审计 ① 新建） |
 | [DEPENDENCIES.md](DEPENDENCIES.md) | 现行 | 依赖治理：frida-c 单源、deps.lock、nb doctor |
@@ -31,7 +31,8 @@
 | [SCRIPT_ASSEMBLY.md](SCRIPT_ASSEMBLY.md) | 现行 | Python↔JS 脚本拼接协议唯一说明（__engine* 全局，审计 ① 新建） |
 | [JS_WORKSPACE.md](JS_WORKSPACE.md) | 现行 | 手机端 JS 脚本工作区：外部投递/预设/本地脚本/系统选择器、加载与日志语义 |
 | [UNIFIED_CONSOLE.md](UNIFIED_CONSOLE.md) | 现行 | 交互式驱动入口（`tools/engine_console.py`：targets/modules/start/tasks/submit 原语）；声明式封装见 `nb.py run` |
-| [P18_FIX_FINAL.md](P18_FIX_FINAL.md) | 现行 | Java hook 生命周期最终修复：carrier/keeper/owner/client 术语表与机制 |
+| [UPSTREAM_MULTI_SCRIPT_LIMIT.md](UPSTREAM_MULTI_SCRIPT_LIMIT.md) | 现行 | 上游事实：一个方法不能被多个脚本替换（官方 16.7.19 同样崩），P18 补丁退役理由与 xfail 口径 |
+| [P18_FIX_FINAL.md](P18_FIX_FINAL.md) | 历史 | 补丁版 carrier/keeper/owner/client 机制（已退役；现状以 UPSTREAM_MULTI_SCRIPT_LIMIT.md 为准） |
 | [P17_CODE_CLEANUP.md](P17_CODE_CLEANUP.md) | 半现行 | 收敛 JS 路径与状态（P17；现行为 F0/E 层） |
 | [P16_JS_WORKSPACE.md](P16_JS_WORKSPACE.md) | 历史 | 直接使用 Frida JS（编辑/导入/卸载；送脚本方式以 JS_WORKSPACE.md 为准） |
 | [P15_RESIDENT_TRACE.md](P15_RESIDENT_TRACE.md) | 历史 | 驻留任务 bounded trace（后被 E2/E5 语义化） |

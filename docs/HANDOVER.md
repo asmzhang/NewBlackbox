@@ -1,4 +1,4 @@
-# 换机交接清单（2026-11-30 定格）
+# 换机交接清单（2026-11-30 定格，2026-12-11 更新为 stock 6.3.9 基线）
 
 ## 0. 三十秒看懂
 
@@ -12,15 +12,19 @@ Java/ART/native/SO 四层的直接调用、hook、bounded trace 都走同一套 
 
 | 仓库 | 本地分支 | 远端同步 | HEAD |
 |---|---|---|---|
-| NewBlackbox | `asmzhang` | origin/asmzhang 0/0、origin/main 0/0 | `0b88f19` |
-| frida-c | `main` | origin/main 0/0 | `4a0d508c` |
+| NewBlackbox | `asmzhang` | origin/asmzhang 0/0（a85ec73 已推） | `a85ec73` |
+| frida-c | `stock-6.3.9` | origin/stock-6.3.9 落后 1（本地 `.gitignore` 提交待推） | `79398ac8` |
 
 - 两仓库工作区干净（`git status --porcelain` 空）。
 - NewBlackbox 远端有旧 tag `main`（c170aed），推送会报
   `dst refspec main matches more than one`；必须全限定：
   `git push origin asmzhang:refs/heads/main asmzhang:refs/heads/asmzhang`。
-- frida-c 自包含：vendored deps（5.5 万文件，含改过的
-  `deps/npm-gumjs-runtime/node_modules/frida-java-bridge/lib/android.js`）随 git 走，clone 即可构建。
+- frida-c 自包含：vendored deps（5.5 万文件）随 git 走，clone 即可构建。
+  `frida-java-bridge` 是 **npm 6.3.9 原样**（sha256 `5F3CA540…`，无补丁）；唯一改动在
+  `subprojects/frida-gum/bindings/gumjs/generate-runtime.py`：生成时叠加 20 行 ARM32 容错
+  （`Instruction.parse` / `ThumbRelocator` 遇 noreturn 后的填充）。因此生成物
+  `runtime-priv/.../android.js` 与 npm 源**故意不同**，由 deps.lock 单独钉
+  `generated_hashes.android_js_normalized`。
 
 ## 2. 新机克隆（保持并列目录）
 
@@ -63,24 +67,31 @@ python tools\nb.py doctor                     # 期望 status=PASS（12 项）
 #   SDK 自动发现；需要显式指定时再加 --sdk-root <SDK路径>
 #   产物：artifacts/instrumentation-jni/arm64-v8a/libengine_instrumentation.so + app\build\outputs\apk\debug\*.apk
 
-# 3) 全量回归（32 阶段，顺序执行，约 25 分钟）
+# 3) 全量回归（33 阶段，顺序执行，约 25–30 分钟）
 $env:STAGE_TIMEOUT='900'
 <python> tools\regression\run_regression.py --serial <设备序列号>
 #   期望：artifacts/regression-summary.json → failures=[] / allpass=true
 ```
 
-锁定基线（deps.lock）：frida-c commit `4a0d508cf0233e7b9639794abaf973ad296a8e26`、
-android.js sha256 `9DDADFB4E66BB926DCDBFAB53235E765591B50B5DFB71A179D4075F59746EB6C`、
-offset_spec `api33-arm64:jni16/quick24`。
+锁定基线（`deps.lock`）：
+- frida-c commit `79398ac8dd852882155f4368eeea13936d0143fa`（分支 `stock-6.3.9`）
+- npm 源 android.js sha256 `5F3CA5406930383D0EF72756EE75E66F1095FE5153F0C6A3288637CDD5C8F615`
+- 生成物 android.js（EOL 归一化）`DD97B319DEA3B29E3922E443F87DD9FE07CA6836CB917E14C3B43C881E74FD2E`
+- `patch_series: none`（P18 补丁退役，理由见 `docs/UPSTREAM_MULTI_SCRIPT_LIMIT.md`）
+- offset_spec `api33-arm64:jni16/quick24`
 
-回归基线数字（2026-11-30，32 阶段全绿）：P18 四变体、P1-core 17、E1 16、E2 24、E3 24、
-E4 18、E5 32、E6 27、E7 29、E8 19、E9 35、E10 29、E11 39、E12 47、F0 env 10 / doctor 12 /
-surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533。
+回归基线（`tools/regression/run_regression.py`，**33 阶段**）：判据只有一条——报告
+`artifacts/regression-summary.json` 里 `failures=[]`、`allpass=true`。其中两阶段是**有意
+xfail**（`P18-reload_after` / `P18-same_method`，上游多脚本替换限制，见
+`docs/UPSTREAM_MULTI_SCRIPT_LIMIT.md`）；xfail 计为通过，但报告里仍是 `passed=false`，
+看结果时认 `status` 字段，不要只看 `passed`。
 
 ## 5. 已知坑位（防重复踩）
 
 设备与测试
-- `start_fixture(serial)` 返回元组 `(pid, runtime)`，不是 dict。
+- `start_fixture(serial)` 返回元组 `(pid, runtime)`，不是 dict。新装 APK 后的**第一次**启动要付
+  dexopt 预热，15 秒经常不够（表现为 `AssertionError: Fresh fixture did not initialize`）；
+  现已改成"点一次等 25 秒、再点一次等 25 秒"，冷启动失败不再拖垮整个阶段。
 - `p18_control.py` 的变体是位置参数，不是 `--variant`；已提交的可移植版在
   `tools/regression/p18_control.py`。
 - P17 各 check：功能组要 `--serial`，本地组（E12/F0/F1）不要 `--serial`。
@@ -103,6 +114,13 @@ surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533�
   （`raw_sdk_dir_line()`），所以坏文件会被判失败并修好，而不是被"规范化"后蒙混过关。
 - 构建陷阱已根治：`generate-runtime.py` 每次镜像 vendored `node_modules`，
   CMake `DEPENDS` 含 deps 下的 JS；仍不要手改 `runtime-priv/`、`gumquickscript-java.h`。
+- **构建参数四个一组，缺一个就白装**：`--target engine --instrumentation --standard-gadget
+  --probe --control`。
+  - 缺 `--probe --control`：fixture 不写 probe 报告（`probe_requested:false`），所有阶段报
+    `Fresh fixture did not initialize`——看起来像引擎坏了，其实是 APK 没带探针。
+  - 缺 `--instrumentation --standard-gadget`：gadget 不映射（`/proc/<pid>/maps` 里 0 个
+    libfrida-gadget），resident 不启动，P18 报 `resident state never matched pid`。
+  - `--standard-gadget` 必须与 `--instrumentation` 同用（`tools/build.py` 内有断言）。
 - Windows 杀软坑：`frida-c\build-verify-client\Scripts\python.exe`（venv 启动器）被腾讯电脑管家
   判为不可信，其拉起的 java 写打开任何文件都被拒（`gradle-8.14-bin.zip.lck (拒绝访问)`）；
   改用基座 python（如 `%LOCALAPPDATA%\mise\installs\python\3.12.13\python.exe`）跑 `tools\build.py`。
@@ -139,6 +157,8 @@ surface 40 / run 23、F1 32、P17 十组 22/26/101/61/45/158/69/20/20/11 = 533�
   结论：验收基线固定在 API33（`deps.lock` 的 `offset_spec=api33-arm64:jni16/quick24`）；
   API35 只当"能装能启动、native 侧可用"的兼容位，要支持 Java hook 得另立研究项
   （`art::interpreter::Execute` 不在动态符号表，需按 libart 特征码定位）。
+  注意区分两种失败：P22 的 ART 预热重试（`bridge.c`，500ms×60）只覆盖 API33 上"早期挂载时
+  realm 被判死"的抖动窗口；API35 是符号永久缺失，重试只会按指纹提前放弃。
 
 ## 6. 两条入口的边界（别混用）
 

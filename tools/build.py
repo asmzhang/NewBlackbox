@@ -386,7 +386,7 @@ def stage_runtime_deps(frida_root, env):
     if not pkg.is_dir():
         raise SystemExit(f"vendored runtime missing: {pkg}")
 
-    baseline = runtime.get("baseline_sha256")
+    baseline = runtime.get("sha256") or runtime.get("baseline_sha256")
     got = sha256_file(pkg / "lib" / "android.js")
     if baseline and got.lower() != baseline.lower():
         raise SystemExit(
@@ -402,7 +402,7 @@ def stage_runtime_deps(frida_root, env):
         print("runtime-deps: no patch series; building against the pristine package",
               flush=True)
         if baseline is None:
-            raise SystemExit("deps.lock must pin runtime_source.baseline_sha256.")
+            raise SystemExit("deps.lock must pin runtime_source.sha256.")
         print(f"runtime-deps: android.js sha256 {got[:16]} (pristine)", flush=True)
         return src
 

@@ -57,14 +57,18 @@ def start_fixture(serial):
     bounds = [int(n) for n in re.findall(r'\d+', icon.get('bounds', ''))]
     if len(bounds) != 4: raise AssertionError('Invalid fixture icon bounds')
     left, top, right, bottom = bounds
-    adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
-        try:
-            runtime = json.loads(adb('exec-out', 'run-as', HOST, 'cat', report))
-            latest = runtime['events'][-1]
-            if latest['pid'] != previous and latest['phase'] == 'after_application_on_create':
-                return latest['pid'], runtime
-        except (ValueError, KeyError, subprocess.CalledProcessError): pass
-        time.sleep(.05)
+    # The first launch right after an APK install pays dexopt/JIT warm-up and can
+    # take well over 15s before the fixture reports after_application_on_create.
+    # Tap, wait, and tap again once instead of failing the whole stage.
+    for attempt in range(2):
+        adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            try:
+                runtime = json.loads(adb('exec-out', 'run-as', HOST, 'cat', report))
+                latest = runtime['events'][-1]
+                if latest['pid'] != previous and latest['phase'] == 'after_application_on_create':
+                    return latest['pid'], runtime
+            except (ValueError, KeyError, subprocess.CalledProcessError): pass
+            time.sleep(.05)
     raise AssertionError('Fresh fixture did not initialize')
