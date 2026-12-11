@@ -86,9 +86,11 @@ python tools/regression/run_regression.py --serial <serial>
 ## 能力边界（如实记录）
 
 - 已验证设备范围：ARM64、4 KiB 页，`offset_spec = api33-arm64:jni16/quick24`（API 29 布局为 `jni24/quick32`）
-- P18 之后多脚本 Java hook 共存、卸载顺序不再互踩；同方法多链 `last-set-wins`，hook 移除受限
+- 多脚本 Java hook：**不支持**（上游限制：一个方法只能被一个脚本替换；官方 16.7.19 同样崩）。
+  单脚本 hook/卸载正常，两个相关变体在回归里记为有意 xfail，见
+  [docs/UPSTREAM_MULTI_SCRIPT_LIMIT.md](docs/UPSTREAM_MULTI_SCRIPT_LIMIT.md)
 - loader identity 未知时 join 强度保持 `partial`，不升级成完整链
-- 未做：F2 只读内存内省、F3 启动期覆盖扩展、F4 跨进程/IPC 观察
+- 未做：F3 启动期覆盖扩展、F4 跨进程/IPC 观察；F2 只读内存内省已完成（`dump_read_only`，零写入、字节不出本机）
 
 ## 文档入口
 

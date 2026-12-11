@@ -59,7 +59,8 @@ frida-c（兄弟仓，运行时依赖）
 
 ## 5. 已知故意保留的"怪"
 
-- P18 carrier 槽位表三方对齐（bridge.c ↔ android.js ↔ deps.lock），注释在 android.js:170 槽位表。
+- ~~P18 carrier 槽位表三方对齐~~：已随 owner 补丁退役，`android.js` 回到 npm 6.3.9 原样
+  （槽位表只存在于历史文档 P18_FIX_FINAL.md）。
 - `check_target_compatibility.py` 硬编码真实目标 `com.twuppt.oeghtzfdih`（真实 APK 容器验证专用，已从 constants 取名）。
 - E6/E7 双规范化问题（e7 用 analysis_raw 变通）——修 E6 需要动内核验收，收益低。
 - 事件 epoch 两制（ledger :92 vs :169）——历史数据兼容，不动。
