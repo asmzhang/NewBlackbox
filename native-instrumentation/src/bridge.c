@@ -20,12 +20,13 @@ typedef struct {
     guint64 dropped;
     guint next_id;
     GHashTable *scripts;
+    GHashTable *bindings;   /* P22: id -> Binding, to cancel pending retries on unload */
     jobject loader;
     jobject calls;
     EngineModules *modules;
 } Session;
 
-typedef struct { Session *session; guint id; } Binding;
+typedef struct { Session *session; guint id; gchar *name; gchar *source; gint art_retries; } Binding;
 typedef enum { LOAD, POST, UNLOAD, CLOSE } Operation;
 typedef struct {
     Operation operation;
@@ -52,6 +53,21 @@ static GCond runtime_jni_condition;
 static gboolean runtime_jni_ready;
 static jint runtime_jni_status = JNI_ERR;
 static volatile gint call_lease_count;
+/* P22 early-window warm-up tracking. ART finishes coming up a few seconds
+ * AFTER the engine's resident state is published; a realm whose Java.perform
+ * runs inside that window throws one of the ART_WARMUP_* messages below
+ * (frida-java-bridge 6.3.9: getApi() symbol probe fails and
+ * instrumentArtMethodInvocationFromInterpreter finds no DoCall entries).
+ * The engine therefore auto-reloads any script/keeper realm that died on
+ * those exact messages instead of surfacing a permanent load failure. */
+static volatile gint keeper_status;   /* 0 pending, 1 ok, -1 err */
+static volatile gint keeper_retries;
+static gboolean art_retry_job(gpointer data);
+static gboolean keeper_retry(gpointer data);
+static void load_java_bridge_keeper(void);
+static void release_script(gpointer value);
+static gboolean is_art_warmup_error(const gchar *desc);
+static void attach_script_handlers(Session *session, Binding *binding, GumScript *script);
 
 /* Process-wide Java Bridge carrier.
  *
@@ -254,6 +270,29 @@ static void on_message(const gchar *message, GBytes *data, gpointer user_data) {
         g_mutex_unlock(&session->mutex);
         return;
     }
+    /* P22: a realm that died on an ART warm-up error gets reloaded
+     * automatically instead of staying permanently broken. Detection runs on
+     * the JSON before the event is queued; the retry itself is dispatched to
+     * the runtime loop (never the JS thread). */
+    {
+        JsonNode *root = json_parser_get_root(parser);
+        if (root != NULL && json_node_get_node_type(root) == JSON_NODE_OBJECT &&
+            binding->source != NULL) {
+            JsonObject *obj = json_node_get_object(root);
+            const gchar *type = json_object_has_member(obj, "type")
+                ? json_object_get_string_member(obj, "type") : NULL;
+            if (type != NULL && strcmp(type, "error") == 0) {
+                const gchar *desc = json_object_has_member(obj, "description")
+                    ? json_object_get_string_member(obj, "description") : NULL;
+                if (desc != NULL && is_art_warmup_error(desc) &&
+                    g_atomic_int_get(&binding->art_retries) < 60) {
+                    g_atomic_int_inc(&binding->art_retries);
+                    g_main_context_invoke_full(runtime_context, G_PRIORITY_DEFAULT,
+                                               art_retry_job, binding, NULL);
+                }
+            }
+        }
+    }
     JsonBuilder *builder = json_builder_new();
     json_builder_begin_object(builder);
     json_builder_set_member_name(builder, "sequence");
@@ -287,6 +326,84 @@ static void on_message(const gchar *message, GBytes *data, gpointer user_data) {
     g_mutex_unlock(&session->mutex);
 }
 
+/* P22: exact warm-up failure fingerprints from frida-java-bridge 6.3.9
+ * (android.js getApi() / instrumentArtMethodInvocationFromInterpreter /
+ * tryGetArtClassLinkerSpec). Only these justify an automatic reload; every
+ * other script error still surfaces to the user untouched. */
+static gboolean is_art_warmup_error(const gchar *desc) {
+    static const gchar *fingerprints[] = {
+        "Unable to find method invocation in ART",
+        "Unable to determine ClassLinker field offsets",
+        "Unable to parse ART internals",
+        NULL
+    };
+    for (gint i = 0; fingerprints[i] != NULL; i++)
+        if (strstr(desc, fingerprints[i]) != NULL) return TRUE;
+    return FALSE;
+}
+
+/* Shared by LOAD and the P22 retry path: the P18b sacrificial-arm prefix must
+ * precede the user's source in every realm, first-load or reload alike. */
+static gchar *make_script_source(Session *session, const gchar *user_source) {
+    gchar *prefix = g_strdup_printf(
+        "globalThis.__engineExecutorRef=ptr('%p');\n"
+        "Java.perform(function(){ Java.classFactory.loader = Java.cast(ptr('%p'),"
+        " Java.use('java.lang.ClassLoader')); });\n"
+        "Java.perform(function(){ try { var S=Java.use('java.lang.System');"
+        " var o=S.getSecurityManager;"
+        " try{S.getSecurityManager.implementation=function(){return o.call(S);};}catch(e){}"
+        " try{S.getSecurityManager.implementation=function(){return o.call(S);};}catch(e){}"
+        " try{S.getSecurityManager.implementation=null;}catch(e){}"
+        " }catch(e){} });\n",
+        (void *) session->calls, (void *) session->loader);
+    gchar *source = g_strconcat(prefix, user_source, NULL);
+    g_free(prefix);
+    return source;
+}
+
+static void attach_script_handlers(Session *session, Binding *binding, GumScript *script) {
+#ifdef ENGINE_STANDARD_GADGET
+    extern void engine_standard_prepare_script(GumScript *script);
+    engine_standard_prepare_script(script);
+#else
+    (void) session;
+#endif
+    gum_script_set_message_handler(script, on_message, binding, g_free);
+    g_hash_table_insert(session->scripts, GUINT_TO_POINTER(binding->id), script);
+    gum_script_load_sync(script, NULL);
+}
+
+/* P22: reload a realm whose Java.perform died on an ART warm-up error. The
+ * failed realm never reached the ART entry-point patch step (that step runs
+ * after the throwing checks), so unloading it is conflict-free. Runs on the
+ * runtime loop thread; load_sync is safe there (same pattern as LOAD). */
+static gboolean art_retry_job(gpointer data) {
+    Binding *binding = data;
+    Session *session = binding->session;
+    if (binding->source == NULL)  /* unloaded while a retry was pending */
+        return G_SOURCE_REMOVE;
+    GumScript *old = g_hash_table_lookup(session->scripts, GUINT_TO_POINTER(binding->id));
+    if (old != NULL) {
+        gum_script_set_message_handler(old, NULL, NULL, NULL);
+        g_hash_table_steal(session->scripts, GUINT_TO_POINTER(binding->id));
+        release_script(old);
+    }
+    gchar *source = make_script_source(session, binding->source);
+    GError *error = NULL;
+    GumScript *script = gum_script_backend_create_sync(backend, binding->name, source,
+                                                       NULL, NULL, &error);
+    g_free(source);
+    if (error != NULL || script == NULL) {
+        g_warning("P22 art retry: create failed (%s); scheduling another attempt",
+                  error != NULL ? error->message : "no script");
+        g_clear_error(&error);
+        g_timeout_add(500, art_retry_job, binding);
+        return G_SOURCE_REMOVE;
+    }
+    attach_script_handlers(session, binding, script);
+    return G_SOURCE_REMOVE;
+}
+
 static void release_script(gpointer value) {
     GumScript *script = value;
     gum_script_unload_sync(script, NULL);
@@ -307,32 +424,34 @@ static gboolean perform(gpointer data) {
                 command->error = g_strdup("RESOURCE_LIMIT: at most 16 scripts per session");
                 break;
             }
-            gchar *prefix = g_strdup_printf(
-                "globalThis.__engineExecutorRef=ptr('%p');\n"
-                "Java.perform(function(){ Java.classFactory.loader = Java.cast(ptr('%p'),"
-                " Java.use('java.lang.ClassLoader')); });\n", (void *) session->calls, (void *) session->loader);
-            gchar *source = g_strconcat(prefix, command->source, NULL);
+            /* P18b: prime this realm's Java Bridge. The FIRST .implementation arm in a
+             * fresh realm throws 'Unable to find method invocation in ART' (the bridge
+             * sets its taught flag before an API-34+ DoCall search that finds nothing),
+             * and the GetOatQuickMethodHeader hook that makes replacements fire is only
+             * installed by the SECOND arm. Burning the first arm on a cold method
+             * (System.getSecurityManager) makes every subsequent business arm clean and
+             * effective (verified by mech6q: B1/B3 ARMED, active calls intercepted).
+             * The throw is swallowed; the second arm completes the teach; the revert
+             * leaves the sacrificial method untouched. Upstream multi-script limitation
+             * ('Already replaced by another script') is unchanged and documented. */
+            gchar *source = make_script_source(session, command->source);
             GError *error = NULL;
             GumScript *script = gum_script_backend_create_sync(backend, command->name, source,
                                                                NULL, NULL, &error);
             g_free(source);
-            g_free(prefix);
             if (error != NULL || script == NULL) {
                 command->error = g_strdup_printf("SCRIPT_COMPILE: %s", error != NULL ? error->message : "no script");
                 g_clear_error(&error);
                 break;
             }
-#ifdef ENGINE_STANDARD_GADGET
-            extern void engine_standard_prepare_script(GumScript *script);
-            engine_standard_prepare_script(script);
-#endif
             Binding *binding = g_new0(Binding, 1);
             binding->session = session;
             binding->id = ++session->next_id;
             command->id = binding->id;
-            gum_script_set_message_handler(script, on_message, binding, g_free);
-            g_hash_table_insert(session->scripts, GUINT_TO_POINTER(binding->id), script);
-            gum_script_load_sync(script, NULL);
+            binding->name = g_strdup(command->name);
+            binding->source = g_strdup(command->source);
+            g_hash_table_insert(session->bindings, GUINT_TO_POINTER(binding->id), binding);
+            attach_script_handlers(session, binding, script);
             break;
         }
         case POST: {
@@ -344,9 +463,18 @@ static gboolean perform(gpointer data) {
         case UNLOAD:
             if (!g_hash_table_remove(session->scripts, GUINT_TO_POINTER(command->id)))
                 command->error = g_strdup("STALE_SCRIPT: script belongs to another session or was unloaded");
+            else {
+                /* P22: cancel any queued ART warm-up retry for this script. */
+                Binding *binding = g_hash_table_lookup(session->bindings, GUINT_TO_POINTER(command->id));
+                if (binding != NULL) {
+                    g_free(binding->name); binding->name = NULL;
+                    g_free(binding->source); binding->source = NULL;
+                }
+            }
             break;
         case CLOSE:
             g_hash_table_remove_all(session->scripts);
+            g_hash_table_remove_all(session->bindings);
             break;
     }
 done:
@@ -365,6 +493,32 @@ static void keeper_on_message(const gchar *message, GBytes *data, gpointer user_
     (void) data;
     (void) user_data;
     g_warning("P18 keeper: %s", message);
+    /* P22: feed the retry loop. The keeper script sends these via send(); the
+     * message is a JSON envelope whose payload starts with 'P18 KEEPER_'. */
+    if (strstr(message, "P18 KEEPER_OK") != NULL)
+        g_atomic_int_set(&keeper_status, 1);
+    else if (strstr(message, "P18 KEEPER_ERR") != NULL)
+        g_atomic_int_set(&keeper_status, -1);
+}
+
+/* P22: called from the runtime loop (never the JS thread, so load_sync is
+ * safe). Reloads the keeper realm every 500 ms until Java.perform succeeds;
+ * gives up after ~30 s and fails the carrier explicitly. */
+static gboolean keeper_retry(gpointer data) {
+    (void) data;
+    if (g_atomic_int_get(&keeper_status) == 1) return G_SOURCE_REMOVE;
+    if (g_atomic_int_add(&keeper_retries, 1) > 60) {
+        g_warning("P22: keeper never warmed up after 30s; failing carrier");
+        engine_jbs_fail();
+        return G_SOURCE_REMOVE;
+    }
+    if (java_bridge_keeper != NULL) {
+        gum_script_set_message_handler(java_bridge_keeper, NULL, NULL, NULL);
+        g_object_unref(java_bridge_keeper);
+        java_bridge_keeper = NULL;
+    }
+    load_java_bridge_keeper();
+    return G_SOURCE_CONTINUE;
 }
 
 static void load_java_bridge_keeper(void) {
@@ -403,6 +557,10 @@ static void load_java_bridge_keeper(void) {
 static gpointer runtime_thread(gpointer unused) {
     (void) unused;
     g_main_context_push_thread_default(runtime_context);
+    /* P22: if the keeper realm died inside the ART warm-up window, start the
+     * bounded reload loop now that a main loop exists to drive it. */
+    if (g_atomic_int_get(&keeper_status) != 1)
+        g_timeout_add(500, keeper_retry, NULL);
     GMainLoop *loop = g_main_loop_new(runtime_context, FALSE);
     g_main_loop_run(loop);
     return NULL;
@@ -479,6 +637,7 @@ JNIEXPORT jlong JNICALL Java_dev_nativeengine_InstrumentationSession_nativeCreat
     g_mutex_init(&session->mutex);
     g_queue_init(&session->events);
     session->scripts = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, release_script);
+    session->bindings = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, NULL);
     session->loader = (*env)->NewGlobalRef(env, loader);
     session->calls = (*env)->NewGlobalRef(env, calls);
     session->modules = engine_modules_new();
