@@ -45,6 +45,7 @@ Usage (deps.lock pinned command):
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -155,8 +156,23 @@ def resolve_java_home(java_home):
     """JAVA_HOME first, then whatever mise installed as JDK 21 on this host."""
     def usable(jh):
         return jh and (Path(jh) / "bin" / exe("java")).exists()
+    def major_version(jh):
+        # The mise shim injects JAVA_HOME from the global java pin (e.g. 25),
+        # but this gradle/AGP flow targets JDK 21; skip a wrong major and
+        # fall through to the pinned-21 candidates below.
+        try:
+            probe = subprocess.run([str(Path(jh) / "bin" / exe("java")), "-version"],
+                                   capture_output=True, text=True, timeout=30)
+            match = re.search(r'version "(?:1\.)?(\d+)', probe.stderr + probe.stdout)
+            return int(match.group(1)) if match else None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
     if usable(java_home):
-        return java_home
+        major = major_version(java_home)
+        if major == 21:
+            return java_home
+        print(f"warning: ignoring JAVA_HOME {java_home} (JDK {major}, need 21)")
     if os.name == "nt":
         local = os.environ.get("LOCALAPPDATA")
         mise_base = Path(local) / "mise" / "installs" / "java" if local else None
@@ -261,6 +277,195 @@ def align_generated_line_endings(frida_root):
               flush=True)
 
 
+def _parse_unified_diff(patch_text):
+    """Minimal unified-diff parser: returns [{old, new, hunks:[...]}]."""
+    files, cur = [], None
+    for line in patch_text.split("\n"):
+        if line.startswith("--- "):
+            cur = {"old": line[4:].split("\t")[0], "new": None, "hunks": []}
+            files.append(cur)
+        elif line.startswith("+++ ") and cur is not None:
+            cur["new"] = line[4:].split("\t")[0]
+        elif line.startswith("@@ ") and cur is not None:
+            m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
+            if not m:
+                raise SystemExit(f"unparsable hunk header in patch: {line!r}")
+            cur["hunks"].append({"old_start": int(m.group(1)),
+                                 "lines": []})
+        elif cur is not None and cur["hunks"] and line[:1] in (" ", "+", "-"):
+            cur["hunks"][-1]["lines"].append(line)
+    return files
+
+
+def apply_patch_file(patch, root):
+    """Apply a unified diff to ``root`` with positional-exact semantics.
+
+    git apply is deliberately not used: inside this work tree .gitattributes
+    (``* text=auto``) plus core.autocrlf rewrites patched files to CRLF, so the
+    resulting bytes depend on the host and no longer match the pinned hash.
+    This applier edits bytes as written, on every host.
+    """
+    root = Path(root)
+    for entry in _parse_unified_diff(patch.read_text(encoding="utf-8")):
+        rel = (entry["new"] or entry["old"])[2:]  # strip "b/"
+        target = root / rel
+        if not target.is_file():
+            raise SystemExit(f"patch target missing: {target}")
+        text = target.read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+        lines = text.split("\n")
+        out, cursor = [], 0
+        for hunk in entry["hunks"]:
+            start = hunk["old_start"] - 1
+            if start < cursor:
+                raise SystemExit(f"overlapping hunk in {rel} at line {start + 1}")
+            out.extend(lines[cursor:start])
+            cursor = start
+            for raw in hunk["lines"]:
+                op, content = raw[0], raw[1:]
+                if op in (" ", "-"):
+                    actual = lines[cursor] if cursor < len(lines) else None
+                    if actual != content:
+                        raise SystemExit(
+                            f"patch context mismatch in {rel} at line {cursor + 1}: "
+                            f"expected {content!r}, found {actual!r}")
+                    cursor += 1
+                    if op == " ":
+                        out.append(content)
+                else:
+                    out.append(content)
+        out.extend(lines[cursor:])
+        target.write_bytes("\n".join(out).encode("utf-8"))
+
+
+def check_frida_pin(frida_root):
+    """Warn when the checked-out frida-c is not the commit deps.lock pins."""
+    lock = load_deps_lock()
+    pinned = lock.get("frida_c", {}).get("commit")
+    if not pinned:
+        return
+    try:
+        head = subprocess.run(["git", "-C", str(frida_root), "rev-parse", "HEAD"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return
+    if head != pinned:
+        print(f"runtime-deps: WARNING frida-c HEAD is {head[:12]}, deps.lock pins "
+              f"{pinned[:12]} - build the pinned commit or update deps.lock", flush=True)
+
+
+def sha256_file(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_deps_lock():
+    lock_path = PROJECT_ROOT / "deps.lock"
+    if not lock_path.is_file():
+        raise SystemExit("deps.lock is missing: it pins the runtime baseline and patch series.")
+    return json.loads(lock_path.read_text(encoding="utf-8"))
+
+
+def stage_runtime_deps(frida_root, env):
+    """Copy the vendored npm runtime to a scratch tree and apply the engine
+    patch series there.
+
+    The deps copy stays byte-identical to the npm package (deps.lock pins its
+    hash); patches live under ``frida-c/patches`` and are applied to the
+    build-local copy only, so a build can never silently inherit an older
+    hand-edited file and a patch can never be lost by re-syncing deps.
+    """
+    frida_root = Path(frida_root)
+    lock = load_deps_lock()
+    runtime = lock.get("runtime_source", {})
+    src = frida_root / "deps" / "npm-gumjs-runtime" / "node_modules"
+    pkg = src / "frida-java-bridge"
+    if not pkg.is_dir():
+        raise SystemExit(f"vendored runtime missing: {pkg}")
+
+    baseline = runtime.get("baseline_sha256")
+    got = sha256_file(pkg / "lib" / "android.js")
+    if baseline and got.lower() != baseline.lower():
+        raise SystemExit(
+            "frida-java-bridge baseline drifted: deps android.js sha256 is "
+            f"{got}, deps.lock pins {baseline}. Restore the pristine npm "
+            "package - engine changes belong in patches/, never in deps.")
+
+    staging = PROJECT_ROOT / "artifacts" / "runtime-deps"
+    patch_dir = frida_root / "patches"
+    patches = sorted(patch_dir.rglob("*.patch")) if patch_dir.is_dir() else []
+
+    if not patches:
+        print("runtime-deps: no patch series; building against the pristine package",
+              flush=True)
+        if baseline is None:
+            raise SystemExit("deps.lock must pin runtime_source.baseline_sha256.")
+        print(f"runtime-deps: android.js sha256 {got[:16]} (pristine)", flush=True)
+        return src
+
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    shutil.copytree(src, staging / "node_modules")
+
+    for patch in patches:
+        print(f"runtime-deps: applying {patch.relative_to(frida_root)}", flush=True)
+        apply_patch_file(patch, staging / "node_modules" / "frida-java-bridge")
+
+    patched = runtime.get("patched_sha256")
+    got = sha256_file(staging / "node_modules" / "frida-java-bridge" / "lib" / "android.js")
+    if patched and got.lower() != patched.lower():
+        raise SystemExit(
+            f"patched android.js sha256 is {got}, deps.lock pins {patched}. "
+            "A patch series change must be recorded in deps.lock in the same commit.")
+    print(f"runtime-deps: staged {len(patches)} patch(es); android.js sha256 {got[:16]}",
+          flush=True)
+    return staging / "node_modules"
+
+
+def purge_runtime_derivatives():
+    """Delete generated runtime caches before configuring.
+
+    A stale runtime-priv makes CMake reuse an old bundle, which is exactly how
+    a build ends up shipping a java.qjs that no longer matches the deps.
+    """
+    removed = []
+    for pattern in ("artifacts/**/runtime-priv", "artifacts/**/out-qjs",
+                    "artifacts/**/gumquickscript-java.h"):
+        for p in PROJECT_ROOT.glob(pattern):
+            if p.is_dir():
+                shutil.rmtree(p)
+            elif p.exists():
+                p.unlink()
+            removed.append(p)
+    if removed:
+        print(f"runtime-deps: purged {len(removed)} generated path(s)", flush=True)
+
+
+def verify_java_qjs():
+    """Gate: the generated bundle must match the hash pinned in deps.lock."""
+    lock = load_deps_lock()
+    derived = lock.get("generated_derivatives", {})
+    rel = derived.get("java_qjs")
+    expected = derived.get("java_qjs_sha256")
+    if not rel or not expected:
+        return
+    path = PROJECT_ROOT / rel
+    if not path.is_file():
+        raise SystemExit(f"java.qjs was not generated: {path}")
+    got = sha256_file(path)
+    if got.lower() != expected.lower():
+        raise SystemExit(
+            f"java.qjs mismatch: {got} ({path.stat().st_size} bytes) != pinned "
+            f"{expected}. If the runtime inputs changed on purpose, update "
+            "deps.lock.generated_derivatives.java_qjs_sha256 in the same commit.")
+    print(f"runtime-deps: java.qjs {path.stat().st_size} bytes sha256 {got[:16]} (pinned)",
+          flush=True)
+
+
 def gradle_command(java_home, gradle_args):
     """Gradle entry point: the wrapper jar driven by the resolved JDK.
 
@@ -309,18 +514,23 @@ def main():
         instrumentation_dir = ("artifacts/instrumentation-standard-arm64"
                                if args.standard_gadget else "artifacts/instrumentation-arm64")
         compat_extra = posix_compat_shims(args, env, cmake, ninja)
+        check_frida_pin(frida_source)
+        runtime_deps = stage_runtime_deps(frida_source, env)
+        purge_runtime_derivatives()
         run([cmake, "-S", "native-instrumentation", "-B", instrumentation_dir, "-G", "Ninja",
              f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
              f"-DCMAKE_MAKE_PROGRAM={ninja}",
              "-DANDROID_ABI=arm64-v8a", "-DANDROID_PLATFORM=android-26",
              "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release",
              f"-DFRIDA_C_ROOT={frida_source}",
+             f"-DGUM_NPM_MODULES={runtime_deps}",
              f"-DENGINE_STANDARD_GADGET={'TRUE' if args.standard_gadget else 'FALSE'}"]
             + compat_extra,
             env=env)
         run([cmake, "--build", instrumentation_dir, "--target", "engine_instrumentation",
              "--parallel", "4"], env=env)
         align_generated_line_endings(frida_source)
+        verify_java_qjs()
         jni_dir = PROJECT_ROOT / "artifacts/instrumentation-jni/arm64-v8a"
         jni_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PROJECT_ROOT / instrumentation_dir / "libengine_instrumentation.so",
