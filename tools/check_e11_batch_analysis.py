@@ -192,7 +192,7 @@ def verify(serial: str, pid: int) -> dict:
         check("annotation_loader_explicit",
               bool(rows["fixture-java-add"]["annotation"].get("loader_id")))
         check("dump_probe_classification",
-              rows["dump-capability"]["classification"] in {"dump_capability_supported", "dump_unsupported"})
+              rows["dump-capability"]["classification"] in {"dump_read_only", "dump_unsupported"})
 
         records = result["ledger"]["records"]
         event_types = [record["event_type"] for record in records]

@@ -32,7 +32,13 @@ E11 是编排/语义层，不新增 hook、trace sink、native code 或 transpor
 
 `items[].kind`：`java_call` / `native_call` / `trace_scope` / `memory_dump_probe`。
 
-能力分类：`native_call_completed` / `java_call_completed` / `trace_scope_completed` / `dump_capability_supported` / `dump_unsupported` / `failed`。
+能力分类：`native_call_completed` / `java_call_completed` / `trace_scope_completed` / `dump_read_only` / `dump_unsupported` / `failed`。
+
+> F2 迁移（2026-12）：探测到只读内存原语（如 `F2MemoryIntrospection` 包装的会话）时，
+> 分类为 `dump_read_only`（此前为 `dump_capability_supported`；裸会话无原语时仍为
+> `dump_unsupported`）。E11 的 `memory_dump_probe` 依旧只做能力探测、从不读取字节
+> （`no_bytes_attempted=true` 不变）；真正的只读读取见
+> [F2_MEMORY_INTROSPECTION.md](F2_MEMORY_INTROSPECTION.md)。
 
 ## 4. 证据边界
 

@@ -177,14 +177,22 @@ def validate_batch_spec(spec: dict[str, Any]) -> dict[str, Any]:
 
 
 def probe_memory_dump_capability(session: Any) -> dict[str, Any]:
-    """Detect a read-only memory primitive without reading or exporting bytes."""
+    """Detect a read-only memory primitive without reading or exporting bytes.
+
+    F2 migration: when a read-only memory primitive is exposed (e.g. an
+    F2MemoryIntrospection wrapper), the classification is `dump_read_only` —
+    every memory primitive in this project is read-only by construction, and
+    the F2 acceptance check greps the introspection script for mutation tokens.
+    Without a primitive the classification stays `dump_unsupported`. The probe
+    itself never attempts to read bytes (`no_bytes_attempted` is always true).
+    """
     candidates = ("memory_read", "read_memory", "memory_dump", "dump_memory")
     methods = [name for name in candidates if callable(getattr(session, name, None))]
     detail = {
         "supported": bool(methods),
         "methods": methods,
         "no_bytes_attempted": True,
-        "classification": "dump_capability_supported" if methods else "dump_unsupported",
+        "classification": "dump_read_only" if methods else "dump_unsupported",
         "reason": None if methods else "no read-only memory primitive is exposed by the local SDK",
     }
     return detail
